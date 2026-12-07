@@ -9,7 +9,7 @@
     "test": "bun test"
   },
   "dependencies": {
-    "dlna.js": "workspace:*",
+    "dlna.js": "^0.2.2",
     "hono": "^4.7.11",
     "lg-webos-remote": "workspace:*",
     "scenarios": "workspace:*",

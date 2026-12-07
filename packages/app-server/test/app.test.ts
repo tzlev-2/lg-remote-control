@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { addKey, takeKey } from 'lg-webos-remote';
-import { fakeNetwork, settle } from '../../dlna-core/test/fake.ts';
+import { fakeNetwork, settle } from './fake.ts';
 import { createApp } from '../src/app.ts';
 import { readConfig } from '../src/config.ts';
 import { openTvs } from '../src/tvs.ts';

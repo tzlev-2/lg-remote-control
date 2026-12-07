@@ -7,9 +7,9 @@ import { WebOSRemote } from "lg-webos-remote";
 
     try {
 
-        const ip = '192.168.1.41';
+        const ip = process.env.TV_IP!;
 
-        const clientKey = 'e6d865a8129fc69d17db75829985ad14';
+        const clientKey = process.env.TV_CLIENT_KEY;
 
 
         const client = new WebOSRemote({ ip, pairingType: 'PIN', clientKey });

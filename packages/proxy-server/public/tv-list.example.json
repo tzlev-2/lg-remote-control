@@ -1,0 +1,9 @@
+[
+  {
+    "name": "Living-Room",
+    "ip": "192.168.1.42",
+    "mac-address": "AA:BB:CC:DD:EE:FF",
+    "wol_broadcast": "192.168.1.255",
+    "secert-key": ""
+  }
+]

@@ -1,5 +1,5 @@
 {
-  "name": "play-with-dlna-to-tv-server",
+  "name": "lg-remote-control",
   "private": true,
   "workspaces": [
     "packages/*"

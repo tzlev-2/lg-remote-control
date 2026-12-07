@@ -3,8 +3,8 @@ import {
   type ApiDevice,
   type ActiveDeviceManagerOptions,
   DiscoveryDetailLevel,
-} from '../packages/dlna-core/src/index'; // שימוש בנתיב יחסי
-import { createModuleLogger, setLogger } from '../packages/dlna-core/src/logger'; // שימוש בנתיב יחסי
+} from '../packages/dlna-legacy/src/index'; // שימוש בנתיב יחסי
+import { createModuleLogger, setLogger } from '../packages/dlna-legacy/src/logger'; // שימוש בנתיב יחסי
 setLogger(console);
 
 // יצירת לוגר לדוגמה

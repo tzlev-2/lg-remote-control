@@ -1,7 +1,15 @@
-import { parseXml, escapeXml } from '../src/core/index.js';
-import { findNode } from '../src/core/xml.js';
-import { createDlna } from '../src/dlna.js';
-import type { Ports } from '../src/ports.js';
+import { createDlna, type Ports } from 'dlna.js';
+import { escapeXml, parseXml, type XmlNode } from 'dlna.js/core';
+
+// רשת מדומה עם מסך ושרת מדיה. הועתק מהבדיקות של dlna.js.
+
+function findNode(node: XmlNode | null, name: string): XmlNode | undefined {
+  if (!node || node.name === name) return node ?? undefined;
+  for (const item of node.children) {
+    const found = findNode(item, name);
+    if (found) return found;
+  }
+}
 
 /** Time that moves only when every task is asleep. */
 export function fakeClock() {
