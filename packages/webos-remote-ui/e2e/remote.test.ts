@@ -131,6 +131,16 @@ test('חיבור שנפל מתחדש לבד', async ({ page }) => {
   await expect.poll(() => log(page)).toContain('HOME');
 });
 
+test('ערוץ כפתורים שנפל נפתח בלחיצה הבאה, בלי להתחבר מחדש', async ({ page }) => {
+  await living(page).click();
+  await connected(page);
+  await mock(page, { log: [], dropButtons: true });
+  await page.getByRole('button', { name: 'בית' }).click();
+  await expect.poll(() => log(page)).toContain('HOME');
+  await connected(page);
+  expect((await log(page)).filter((line) => line.startsWith('register'))).toEqual([]);
+});
+
 test('הקלדה נשלחת פעם אחת', async ({ page }) => {
   await living(page).click();
   await connected(page);

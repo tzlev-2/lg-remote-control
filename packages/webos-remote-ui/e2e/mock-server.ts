@@ -22,9 +22,11 @@ Bun.serve<{ target: string }, never>({
     const url = new URL(request.url);
     if (url.pathname === '/mock') {
       if (request.method === 'POST') {
-        const body = (await request.json()) as Partial<typeof tv> & { drop?: boolean; reset?: boolean };
+        const body = (await request.json()) as Partial<typeof tv> & { drop?: boolean; dropButtons?: boolean; reset?: boolean };
         if (body.drop) for (const socket of sockets) socket.close();
         delete body.drop;
+        if (body.dropButtons) for (const socket of sockets) if (socket.data.target.includes('pointer')) socket.close();
+        delete body.dropButtons;
         if (body.reset) list = [...initial];
         delete body.reset;
         Object.assign(tv, body);

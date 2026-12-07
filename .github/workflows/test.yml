@@ -21,7 +21,7 @@ jobs:
       # source revision and install from a tarball outside this checkout.
       - name: Install with the unpublished webOS package
         env:
-          LG_WEBOS_SOURCE: 02c349d0a75a12818ee7f66bf646ec2e335943bb
+          LG_WEBOS_SOURCE: 1029990e914db4b1928d5dec468e6419361688f3
         run: |
           scratch=$(mktemp -d)
           git init "$scratch/source"
