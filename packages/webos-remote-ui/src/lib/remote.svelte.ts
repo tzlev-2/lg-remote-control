@@ -1,4 +1,5 @@
-import { WebOSRemote } from 'lg-webos-remote';
+import { browserWebSocket, connect, RefusedError, UnreachableError, type Tv as TvConnection } from 'lg-webos-remote/browser';
+import { readMessage } from 'lg-webos-remote/core';
 import { resolveProxyPath, resolveWebSocketUrl } from './env';
 import { isValidMac } from './network';
 import { t } from './texts';
@@ -7,14 +8,19 @@ import { wakeService } from './wake-service';
 
 export type Phase = keyof typeof t.status;
 
-const CONNECT_TIMEOUT = 12_000;
-const PROMPT_TIMEOUT = 60_000;
 /** Cloudflare סוגר WebSocket שקט אחרי כ־100 שניות. */
 const KEEP_ALIVE = 30_000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-class Rejected extends Error {}
+const proxySocket = browserWebSocket({
+  create(target) {
+    const url = new URL(resolveWebSocketUrl('/ws'));
+    url.searchParams.set('targetUrl', target);
+    return new WebSocket(url);
+  },
+  readyMessage: (text) => readMessage(text)?.type === 'proxy_connected'
+});
 
 class RemoteState {
   tvs = $state<Tv[]>([]);
@@ -28,7 +34,9 @@ class RemoteState {
   muted = $state(false);
   notice = $state('');
 
-  #remote: WebOSRemote | null = null;
+  #remote: TvConnection | null = null;
+  #connecting: AbortController | null = null;
+  #poweringOff: TvConnection | null = null;
   /** עולה בכל התחלה חדשה; תוצאה של ניסיון ישן נזרקת. */
   #run = 0;
   #keepAlive: ReturnType<typeof setInterval> | undefined;
@@ -105,31 +113,30 @@ class RemoteState {
 
   async turnOff() {
     const remote = this.#remote;
-    if (!remote) return;
+    if (!remote || this.#poweringOff === remote) return;
+    this.#poweringOff = remote;
     try {
       await remote.turnOff();
-    } catch {
-      // יש מסכים שמתנתקים לפני שהם עונים; סגירת החיבור מטפלת בזה.
-      if (remote === this.#remote && this.phase === 'connected') {
-        this.notify(t.actionFailed);
-        return;
-      }
+      if (remote === this.#remote) this.#reset('off');
+    } catch (error) {
+      if (remote !== this.#remote) return;
+      this.notify(t.actionFailed);
+      if (error instanceof UnreachableError) void this.start();
+    } finally {
+      if (this.#poweringOff === remote) this.#poweringOff = null;
     }
-    this.#reset('off');
   }
 
   press(name: string) {
-    return this.#act((remote) => remote.sendButton(name));
+    return this.#act((remote) => remote.press(name));
   }
 
   media(action: 'play' | 'pause' | 'rewind' | 'fastForward') {
-    return this.#act((remote) => remote.sendMessage({ type: 'request', uri: `ssap://media.controls/${action}` }));
+    return this.#act((remote) => remote.media(action));
   }
 
   async changeVolume(direction: 'up' | 'down') {
-    const ok = await this.#act((remote) =>
-      remote.sendMessage({ type: 'request', uri: direction === 'up' ? 'ssap://audio/volumeUp' : 'ssap://audio/volumeDown' })
-    );
+    const ok = await this.#act((remote) => direction === 'up' ? remote.volumeUp() : remote.volumeDown());
     if (!ok) return;
     clearTimeout(this.#volumeTimer);
     this.#volumeTimer = setTimeout(() => void this.#refreshVolume(), 250);
@@ -153,7 +160,7 @@ class RemoteState {
   }
 
   async showMessage(message: string) {
-    const ok = await this.#act((remote) => remote.createToast(message));
+    const ok = await this.#act((remote) => remote.toast(message));
     if (ok) this.notify(t.messageSent);
     return ok;
   }
@@ -161,7 +168,7 @@ class RemoteState {
   /** כתובת של צילום מסך עדכני. נזרקת שגיאה אם המסך לא החזיר תמונה. */
   async screenshot(): Promise<string> {
     if (!this.#remote) throw new Error('not connected');
-    const url = await this.#remote.takeScreenshot();
+    const url = await this.#remote.screenshot();
     return `${resolveProxyPath('/proxy')}?url=${encodeURIComponent(url)}&t=${Date.now()}`;
   }
 
@@ -200,41 +207,51 @@ class RemoteState {
   }
 
   #dispose() {
+    this.#connecting?.abort();
+    this.#connecting = null;
     const remote = this.#remote;
     this.#remote = null;
-    if (!remote) return;
-    remote.removeAllListeners();
-    const sockets = [remote.ws, remote.inputWs];
-    remote.disconnect();
-    for (const socket of sockets) socket?.close();
+    this.#poweringOff = null;
+    remote?.close();
   }
 
   async #connect(tv: Tv, run: number, attempts: number) {
     for (let attempt = 1; ; attempt++) {
       this.phase = 'connecting';
+      const controller = new AbortController();
+      this.#connecting = controller;
       try {
-        await this.#connectOnce(tv);
-        break;
+        const remote = await connect(tv.ip, {
+          signal: controller.signal,
+          ports: { webSocket: proxySocket },
+          onPrompt: () => { if (run === this.#run) this.phase = 'prompt'; }
+        });
+        if (run !== this.#run) {
+          remote.close();
+          return;
+        }
+        this.#remote = remote;
+        this.phase = 'connected';
+        void this.#useListed(tv, run);
+        void remote.closed.then(() => {
+          if (this.#remote === remote && this.#poweringOff !== remote) void this.start();
+        });
+        this.#keepAlive = setInterval(() => void this.#refreshVolume(), KEEP_ALIVE);
+        void this.#refreshVolume();
+        return;
       } catch (error) {
         if (run !== this.#run) return;
-        this.#dispose();
-        if (error instanceof Rejected || attempt >= attempts) {
-          this.errorText = error instanceof Rejected ? t.rejected : t.errorHint;
+        if (error instanceof RefusedError || attempt >= attempts) {
+          this.errorText = error instanceof RefusedError ? t.rejected : t.errorHint;
           this.phase = 'error';
           return;
         }
-        await sleep(2500);
-        if (run !== this.#run) return;
+      } finally {
+        if (this.#connecting === controller) this.#connecting = null;
       }
+      await sleep(2500);
+      if (run !== this.#run) return;
     }
-    if (run !== this.#run) return;
-    this.phase = 'connected';
-    void this.#useListed(tv, run);
-    this.#remote?.on('disconnect', () => {
-      if (run === this.#run) void this.start();
-    });
-    this.#keepAlive = setInterval(() => void this.#refreshVolume(), KEEP_ALIVE);
-    void this.#refreshVolume();
   }
 
   /** מסך שזוהה ברשת נכנס לרשימה כשמאשרים אותו, ומכאן ממשיכים איתו. */
@@ -247,41 +264,12 @@ class RemoteState {
     saveLastTv(listed);
   }
 
-  #connectOnce(tv: Tv): Promise<void> {
-    const remote = new WebOSRemote({
-      ip: tv.ip,
-      proxyUrl: resolveWebSocketUrl('/ws')
-    });
-    this.#remote = remote;
-
-    return new Promise<void>((resolve, reject) => {
-      let timer = setTimeout(() => reject(new Error('timeout')), CONNECT_TIMEOUT);
-      const finish = (done: () => void) => {
-        clearTimeout(timer);
-        remote.off('message', onMessage);
-        done();
-      };
-      const onMessage = (message: { type: string }) => {
-        if (message.type === 'error') finish(() => reject(new Rejected()));
-      };
-      remote.on('message', onMessage);
-      remote.on('prompt', () => {
-        if (remote !== this.#remote) return;
-        this.phase = 'prompt';
-        clearTimeout(timer);
-        timer = setTimeout(() => reject(new Error('prompt timeout')), PROMPT_TIMEOUT);
-      });
-      remote.once('registered', () => finish(resolve));
-      remote.connect().catch((error) => finish(() => reject(error)));
-    });
-  }
-
-  async #act(action: (remote: WebOSRemote) => Promise<unknown>): Promise<boolean> {
+  async #act(action: (remote: TvConnection) => Promise<unknown>): Promise<boolean> {
     const remote = this.#remote;
     if (!remote || this.phase !== 'connected') return false;
     try {
       await action(remote);
-      return true;
+      return remote === this.#remote;
     } catch {
       if (remote === this.#remote) this.notify(t.actionFailed);
       return false;
@@ -293,16 +281,12 @@ class RemoteState {
     const remote = this.#remote;
     if (!remote) return;
     try {
-      const response = await remote.sendMessage({ type: 'request', uri: 'ssap://audio/getVolume' });
+      const { volume, muted } = await remote.volume();
       if (remote !== this.#remote) return;
-      // בדגמים חדשים הנתונים נמצאים בתוך volumeStatus.
-      const status = response.payload?.volumeStatus ?? response.payload ?? {};
-      this.volume = typeof status.volume === 'number' && status.volume >= 0 ? status.volume : null;
-      this.muted = Boolean(status.muteStatus ?? status.muted ?? status.mute);
+      this.volume = volume;
+      this.muted = muted;
     } catch (error) {
-      if (remote !== this.#remote) return;
-      const dead = remote.ws?.readyState !== 1 || String(error).includes('timed out');
-      if (dead) void this.start();
+      if (remote === this.#remote && this.#poweringOff !== remote && error instanceof UnreachableError) void this.start();
     }
   }
 }
