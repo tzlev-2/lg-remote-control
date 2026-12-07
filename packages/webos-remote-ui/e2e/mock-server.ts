@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 
 const build = join(import.meta.dir, '..', 'build');
-const tv = { on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[] };
+const tv = { on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false };
 const songs = ['לכה דודי', 'שלום עליכם', 'מנוחה ושמחה', 'יום זה לישראל'];
 const sockets = new Set<Bun.ServerWebSocket<{ target: string }>>();
 
@@ -44,7 +44,10 @@ Bun.serve<{ target: string }, never>({
     if (url.pathname === '/proxy') return new Response(svg, { headers: { 'content-type': 'image/svg+xml' } });
     if (url.pathname === '/api/tvs') {
       const tvs = list.map(({ 'client-key': _, ...item }) => ({ id: item.name, ...item }));
-      return Response.json({ music: true, remote: true, tvs: [...tvs, { id: 'uuid:kodi', name: 'Kodi', ip: '10.0.0.50', dlnaOnly: true }] });
+      const fresh = { name: 'LG Bedroom', ip: '10.0.0.44' };
+      if (tv.paired) tvs.push({ id: fresh.name, ...fresh, 'mac-address': 'AA:BB:CC:00:00:44' });
+      const found = tv.found && !tv.paired ? [{ id: 'uuid:lg', ...fresh }] : [];
+      return Response.json({ music: true, remote: true, found, tvs: [...tvs, { id: 'uuid:kodi', name: 'Kodi', ip: '10.0.0.50', dlnaOnly: true }] });
     }
     if (url.pathname === '/api/media') return Response.json([{ id: 'nas', name: 'סרטונים' }]);
     if (url.pathname === '/api/media/nas/items') {
@@ -129,7 +132,10 @@ Bun.serve<{ target: string }, never>({
         // המפתח נמצא בשרת.
         tv.log.push(`register ${message.payload['client-key'] ?? list.find((item) => ws.data.target.includes(item.ip))?.['client-key']}`);
         if (tv.reject) return reply({ type: 'error', error: '403 rejected' });
-        const registered = () => reply({ type: 'registered', payload: { 'client-key': message.payload['client-key'] ?? 'new' } });
+        const registered = () => {
+          if (ws.data.target.includes('10.0.0.44')) tv.paired = true;
+          reply({ type: 'registered', payload: { 'client-key': message.payload['client-key'] ?? 'new' } });
+        };
         if (!tv.prompt) return registered();
         reply({ type: 'response', payload: { pairingType: 'PROMPT' } });
         setTimeout(registered, 1500);

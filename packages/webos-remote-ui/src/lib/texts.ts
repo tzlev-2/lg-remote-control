@@ -117,6 +117,9 @@ export const t = {
   } as Record<string, string>,
 
   manual: 'מסך אחר',
+  found: 'מסכים שנמצאו ברשת',
+  foundNone: 'לא נמצאו מסכים חדשים. המסך צריך להיות דלוק ומחובר לאותה רשת.',
+  manualEnter: 'הזנת כתובת ידנית',
   manualIp: 'כתובת IP',
   manualMac: 'כתובת MAC (להדלקה מרחוק)',
   manualKey: 'מפתח חיבור (לא חובה)',

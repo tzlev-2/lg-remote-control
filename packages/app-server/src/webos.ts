@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { createBunWebSocket } from 'hono/bun';
 import { addKey, takeKey } from 'lg-webos-remote';
-import { isPrivateIp, type TvStore } from './tvs.ts';
+import { isPrivateIp, type Tv, type TvStore } from './tvs.ts';
 
 export const { upgradeWebSocket, websocket } = createBunWebSocket();
 
@@ -16,7 +16,7 @@ export function tvTarget(value: string | undefined): URL | null {
 }
 
 /** מעביר הודעות בין הדפדפן למסך. מפתחות החיבור לא עוברים לדפדפן. */
-export function webos(tvs: TvStore) {
+export function webos(tvs: TvStore, detected: (ip: string) => Promise<Tv | undefined> = async () => undefined) {
   const open = new Map<string, number>();
   const count = (host: string, by: number) => open.set(host, Math.max(0, (open.get(host) ?? 0) + by));
 
@@ -34,9 +34,15 @@ export function webos(tvs: TvStore) {
           tv = socket;
           const known = () => tvs.all().some((item) => item.ip === host);
           socket.onopen = () => client.send('{"type":"proxy_connected"}');
-          socket.onmessage = ({ data }) => {
-            const taken = known() ? takeKey(String(data)) : { text: String(data) };
-            if ('key' in taken && taken.key) void tvs.saveKey(host, taken.key).catch((error) => console.error('שמירת מפתח נכשלה', error));
+          socket.onmessage = async ({ data }) => {
+            const text = String(data);
+            const taken = takeKey(text);
+            if (!taken.key) return client.send(text);
+            // מסך שזוהה ברשת נכנס לרשימה ברגע שמאשרים עליו את החיבור.
+            // קודם שומרים, כדי שהדפדפן ימצא אותו ברשימה מיד אחרי החיבור.
+            const tv = known() ? undefined : await detected(host);
+            if (!tv && !known()) return client.send(text);
+            await (tv ? tvs.add({ ...tv, 'client-key': taken.key }) : tvs.saveKey(host, taken.key)).catch((error) => console.error('שמירת מפתח נכשלה', error));
             client.send(taken.text);
           };
           socket.onclose = () => client.close(1000, 'tv closed');

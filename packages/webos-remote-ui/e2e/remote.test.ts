@@ -6,7 +6,7 @@ const living = (page: Page) => page.getByRole('button', { name: 'טורקיז ס
 const connected = (page: Page) => expect(page.getByText('מחובר', { exact: true })).toBeVisible();
 
 test.beforeEach(async ({ page }) => {
-  await mock(page, { on: true, stage: 'idle', player: null, checkDelay: 0, reject: false, prompt: false, volume: 12, muted: false, log: [] });
+  await mock(page, { on: true, stage: 'idle', player: null, checkDelay: 0, reject: false, prompt: false, volume: 12, muted: false, log: [], found: false, paired: false });
   await page.goto('./');
 });
 
@@ -250,4 +250,19 @@ test('אפשר להתקין כאפליקציה, והיא נפתחת גם כשה�
   await page.reload();
   await expect(page.getByRole('heading', { name: 'שלט למסך' })).toBeVisible();
   await context.setOffline(false);
+});
+
+test('מסך שזוהה ברשת: בוחרים, מאשרים על המסך, והוא נכנס לרשימה', async ({ page }) => {
+  await page.getByRole('button', { name: 'מסך אחר' }).click();
+  await expect(page.getByText('לא נמצאו מסכים חדשים')).toBeVisible();
+  await page.getByRole('button', { name: 'ביטול' }).click();
+  await mock(page, { found: true, prompt: true });
+  await page.getByRole('button', { name: 'מסך אחר' }).click();
+  await page.getByRole('button', { name: 'LG Bedroom' }).click();
+  await expect(page.getByText('מחכה לאישור על המסך')).toBeVisible();
+  await connected(page);
+  await expect(page.getByRole('button', { name: 'LG Bedroom', pressed: true })).toBeVisible();
+  await mock(page, { prompt: false });
+  await page.reload();
+  await connected(page);
 });
