@@ -2,14 +2,13 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addKey, takeKey } from 'lg-webos-remote';
 import { fakeNetwork, settle } from './fake.ts';
 import { createApp } from '../src/app.ts';
 import { readConfig } from '../src/config.ts';
 import { images } from '../src/images.ts';
 import { broadcastFor, parseMac, parseWakeup } from '../src/neighbor.ts';
 import { openTvs, parseTvs, publicTv } from '../src/tvs.ts';
-import { tvTarget } from '../src/webos.ts';
+import { addKey, takeKey, tvTarget } from '../src/webos.ts';
 
 let dir: string;
 beforeAll(async () => void (dir = await mkdtemp(join(tmpdir(), 'app-'))));
