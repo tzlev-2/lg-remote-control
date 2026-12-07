@@ -2,6 +2,7 @@
 node_modules/
 .venv/
 .*/
+!.github/
 # Logs
 logs/
 *.log
@@ -64,7 +65,11 @@ server.exe
 tsconfig.tsbuildinfo
 **.tsbuildinfo
 **/tsconfig.tsbuildinfo
-packages/dlna-core/tsconfig.tsbuildinfo
+packages/dlna-legacy/tsconfig.tsbuildinfo
 packages/server/tsconfig.tsbuildinfo
 packages/wake-on-lan/tsconfig.tsbuildinfo
 documentation/סרטון/*
+
+# רשימת המסכים: יש בה מפתחות שליטה
+tv-list.json
+discovered_devices_log.jsonl

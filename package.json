@@ -1,5 +1,5 @@
 {
-  "name": "play-with-dlna-to-tv-server",
+  "name": "lg-remote-control",
   "private": true,
   "workspaces": [
     "packages/*"
@@ -27,5 +27,8 @@
   },
   "patchedDependencies": {
     "pm2-config@0.0.8": "patches/pm2-config@0.0.8.patch"
+  },
+  "overrides": {
+    "acorn": "8.15.0"
   }
 }
