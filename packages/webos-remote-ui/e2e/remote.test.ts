@@ -8,7 +8,7 @@ const picker = (page: Page) => page.getByRole('navigation', { name: 'בחירת 
 const connected = (page: Page) => expect(page.getByText('מחובר', { exact: true })).toBeVisible();
 
 test.beforeEach(async ({ page }) => {
-  await mock(page, { on: true, stage: 'idle', player: null, checkDelay: 0, reject: false, prompt: false, volume: 12, muted: false, log: [], found: false, paired: false, reset: true });
+  await mock(page, { on: true, stage: 'idle', player: null, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [], found: false, paired: false, reset: true });
   await page.goto('./');
 });
 
@@ -66,6 +66,16 @@ test('כיבוי דורש אישור, והדלקה מתחברת לבד', async (
   await expect(page.getByText('המסך כבוי')).toBeVisible();
   await page.getByRole('button', { name: 'הדלקת המסך' }).click();
   await connected(page);
+});
+
+test('ניתוק לפני תשובת הכיבוי משאיר את השלט במצב כבוי', async ({ page }) => {
+  await living(page).click();
+  await connected(page);
+  await mock(page, { dropOnPowerOff: true, log: [] });
+  await page.getByRole('button', { name: 'כיבוי' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'כיבוי' }).click();
+  await expect(page.getByText('המסך כבוי')).toBeVisible();
+  expect(await log(page)).toEqual(['system/turnOff']);
 });
 
 for (const [name, target] of [['טורקיז סלון', '10.0.0.255'], ['גלים סלון', 'default']] as const) {

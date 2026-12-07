@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 
 const build = join(import.meta.dir, '..', 'build');
-const tv = { on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false };
+const tv = { on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false };
 const songs = ['לכה דודי', 'שלום עליכם', 'מנוחה ושמחה', 'יום זה לישראל'];
 const sockets = new Set<Bun.ServerWebSocket<{ target: string }>>();
 
@@ -155,7 +155,7 @@ Bun.serve<{ target: string }, never>({
         if (tv.reject) return reply({ type: 'error', error: '403 rejected' });
         const registered = () => {
           if (ws.data.target.includes('10.0.0.44')) tv.paired = true;
-          reply({ type: 'registered', payload: { 'client-key': message.payload['client-key'] ?? 'new' } });
+          reply({ type: 'registered', payload: { 'client-key': 'stored' } });
         };
         if (!tv.prompt) return registered();
         reply({ type: 'response', payload: { pairingType: 'PROMPT' } });
@@ -167,7 +167,13 @@ Bun.serve<{ target: string }, never>({
       if (uri === 'audio/volumeUp') tv.volume++;
       if (uri === 'audio/volumeDown') tv.volume--;
       if (uri === 'audio/setMute') tv.muted = message.payload.mute;
-      if (uri === 'system/turnOff') tv.on = false;
+      if (uri === 'system/turnOff') {
+        tv.on = false;
+        if (tv.dropOnPowerOff) {
+          for (const socket of sockets) socket.close();
+          return;
+        }
+      }
       const payload = uri.endsWith('getPointerInputSocket')
         ? { socketPath: 'wss://tv/pointer' }
         : uri === 'tv/executeOneShot'

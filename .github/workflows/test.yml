@@ -1,7 +1,7 @@
 name: test
 on:
   push:
-    branches: [main]
+    branches: [main, feat/lg-webos-remote]
   pull_request:
 permissions:
   contents: read
@@ -10,10 +10,44 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2
-      - run: bun install --frozen-lockfile
+      # Temporary until lg-webos-remote 0.1.0 is on npm. Build the approved
+      # source revision and install from a tarball outside this checkout.
+      - name: Install with the unpublished webOS package
+        env:
+          LG_WEBOS_SOURCE: 02c349d0a75a12818ee7f66bf646ec2e335943bb
+        run: |
+          scratch=$(mktemp -d)
+          git init "$scratch/source"
+          git -C "$scratch/source" fetch --no-tags --depth=1 https://github.com/MusiCode1/lg-webos-remote.git "$LG_WEBOS_SOURCE"
+          git -C "$scratch/source" checkout --detach FETCH_HEAD
+          (
+            cd "$scratch/source"
+            npm ci
+            npm run build
+            npm pack --pack-destination "$scratch"
+          )
+          cp package.json "$scratch/package.json"
+          trap 'cp "$scratch/package.json" package.json' EXIT
+          node --input-type=module - "$scratch/lg-webos-remote-0.1.0.tgz" <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
+          manifest.overrides['lg-webos-remote'] = 'file:' + process.argv[2];
+          writeFileSync('package.json', JSON.stringify(manifest, null, 2) + '\n');
+          JS
+          bun install --no-save
       - run: bun test packages/app-server packages/scenarios packages/wake-on-lan
       - run: bun run --cwd packages/app-server check
+      - run: bun run --cwd packages/webos-remote-ui check
       - run: bun run --cwd packages/webos-remote-ui build
+      - name: Install Chromium on the CI runner
+        run: bunx playwright install --with-deps chromium
+        working-directory: packages/webos-remote-ui
+      - name: Run remote control browser tests
+        run: bun run test
+        working-directory: packages/webos-remote-ui
