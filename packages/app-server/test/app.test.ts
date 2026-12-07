@@ -7,7 +7,7 @@ import { fakeNetwork, settle } from './fake.ts';
 import { createApp } from '../src/app.ts';
 import { readConfig } from '../src/config.ts';
 import { images } from '../src/images.ts';
-import { broadcastFor, parseMac } from '../src/neighbor.ts';
+import { broadcastFor, parseMac, parseWakeup } from '../src/neighbor.ts';
 import { openTvs, parseTvs, publicTv } from '../src/tvs.ts';
 import { tvTarget } from '../src/webos.ts';
 
@@ -171,6 +171,8 @@ test('הוספת מסך: שם ייחודי, ומסך שכתובתו השתנתה
 });
 
 test('פרטי ההדלקה של מסך שזוהה', () => {
+  expect(parseWakeup('HTTP/1.1 200 OK\r\nST: x\r\nWAKEUP: MAC=aa:bb:cc:00:00:05;Timeout=60\r\n\r\n')).toBe('AA:BB:CC:00:00:05');
+  expect(parseWakeup('HTTP/1.1 200 OK\r\nST: x\r\n\r\n')).toBeUndefined();
   expect(parseMac('Interface: 10.0.0.50 --- 0x15\r\n  10.0.0.5     aa-bb-cc-00-00-05     dynamic\r\n', '10.0.0.5')).toBe('AA:BB:CC:00:00:05');
   expect(parseMac('10.0.0.5 dev eth0 lladdr aa:bb:cc:00:00:05 REACHABLE', '10.0.0.5')).toBe('AA:BB:CC:00:00:05');
   expect(parseMac('10.0.0.55 dev eth0 lladdr aa:bb:cc:00:00:05 REACHABLE', '10.0.0.5')).toBeUndefined();
