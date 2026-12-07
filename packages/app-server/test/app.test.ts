@@ -6,7 +6,7 @@ import { addKey, takeKey } from 'lg-webos-remote';
 import { fakeNetwork, settle } from './fake.ts';
 import { createApp } from '../src/app.ts';
 import { readConfig } from '../src/config.ts';
-import { openTvs } from '../src/tvs.ts';
+import { openTvs, parseTvs, publicTv } from '../src/tvs.ts';
 import { tvTarget } from '../src/webos.ts';
 
 let dir: string;
@@ -114,4 +114,16 @@ test('מפתח חיבור נשאר בשרת', async () => {
   expect(taken.text).not.toContain('new');
   await tvs.saveKey('10.0.0.5', 'new');
   expect((await Bun.file(tvsFile).json())[0]).toMatchObject({ name: 'Salon', 'client-key': 'new', wol_broadcast: '10.0.0.255' });
+});
+
+test('רשימה מהשרת הישן: המפתח נקרא, ולא יוצא לדפדפן', async () => {
+  const [tv] = parseTvs([{ name: 'Salon', ip: '10.0.0.5', 'secert-key': 'old' }]);
+  expect(tv!['client-key']).toBe('old');
+  expect(JSON.stringify(publicTv(tv!))).not.toContain('old');
+  expect(parseTvs([{ name: 'Salon', ip: '10.0.0.5', 'secert-key': 'old', 'client-key': 'new' }])[0]!['client-key']).toBe('new');
+});
+
+test('קישור שמור לשרת הישן מגיע לממשק', async () => {
+  const { app } = await setup();
+  for (const path of ['/v2', '/v2/', '/v3/']) expect((await app.request(path)).headers.get('location')).toBe('/');
 });

@@ -238,3 +238,16 @@ test('ממשק השירים נכנס לרוחב 360', async ({ page }) => {
     await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/${{ שירים: 'songs', תור: 'queue', שלט: 'remote' }[tab]}.png` });
   }
 });
+
+test('אפשר להתקין כאפליקציה, והיא נפתחת גם כשהשרת לא זמין', async ({ page, context }) => {
+  const href = await page.locator('link[rel=manifest]').getAttribute('href');
+  const manifest = await (await page.request.get(new URL(href!, page.url()).href)).json();
+  expect(manifest.display).toBe('standalone');
+  for (const icon of manifest.icons) expect((await page.request.get(new URL(icon.src, page.url()).href)).ok()).toBe(true);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'שלט למסך' })).toBeVisible();
+  await context.setOffline(false);
+});

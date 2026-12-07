@@ -21,7 +21,8 @@ export function parseTvs(value: unknown): Tv[] {
   if (!Array.isArray(value)) throw new Error('קובץ המסכים צריך להכיל רשימה.');
   return value.map((item, index) => {
     if (typeof item?.name !== 'string' || typeof item?.ip !== 'string') throw new Error(`במסך מספר ${index + 1} חסר name או ip.`);
-    return { ...item, name: item.name.trim(), ip: item.ip.trim() };
+    // 'secert-key' הוא שם השדה ברשימות של השרת הישן.
+    return { ...item, name: item.name.trim(), ip: item.ip.trim(), 'client-key': item['client-key'] ?? (item['secert-key'] || undefined) };
   });
 }
 
