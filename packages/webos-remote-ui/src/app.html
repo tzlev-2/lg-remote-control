@@ -4,7 +4,13 @@
     <meta charset="utf-8" />
     <title>שלט למסך</title>
     <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="שלט למסך" />
+    <meta name="theme-color" content="#e9eff0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d1a1d" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="%sveltekit.assets%/favicon.svg" />
+    <link rel="apple-touch-icon" href="%sveltekit.assets%/icon-180.png" />
+    <!-- בלי use-credentials הדפדפן מבקש את הקובץ בלי עוגיות, ודף כניסה שלפני האתר חוסם אותו. -->
+    <link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" crossorigin="use-credentials" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     %sveltekit.head%
   </head>

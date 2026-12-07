@@ -50,6 +50,8 @@ export function createApp({ config, tvs, watcher, power }: Parts) {
   app.all('/api/*', (c) => c.json({ error: 'לא נמצא' }, 404));
 
   if (config.modules.has('ui')) {
+    // כתובות הממשק בשרת הישן, למי ששמר קישור.
+    for (const old of ['/v2', '/v2/*', '/v3', '/v3/*']) app.get(old, (c) => c.redirect('/'));
     app.get('*', async (c) => {
       let path: string;
       try {

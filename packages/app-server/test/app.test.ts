@@ -122,3 +122,8 @@ test('רשימה מהשרת הישן: המפתח נקרא, ולא יוצא לד�
   expect(JSON.stringify(publicTv(tv!))).not.toContain('old');
   expect(parseTvs([{ name: 'Salon', ip: '10.0.0.5', 'secert-key': 'old', 'client-key': 'new' }])[0]!['client-key']).toBe('new');
 });
+
+test('קישור שמור לשרת הישן מגיע לממשק', async () => {
+  const { app } = await setup();
+  for (const path of ['/v2', '/v2/', '/v3/']) expect((await app.request(path)).headers.get('location')).toBe('/');
+});
