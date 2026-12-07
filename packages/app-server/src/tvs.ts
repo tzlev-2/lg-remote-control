@@ -37,6 +37,8 @@ export function isPrivateIp(value: string): boolean {
 export interface TvStore {
   all(): Tv[];
   saveKey(ip: string, key: string): Promise<void>;
+  /** מוסיף מסך. אם הוא כבר ברשימה וכתובת ה־IP שלו השתנתה, מעדכן אותו. */
+  add(tv: Tv): Promise<void>;
 }
 
 export async function openTvs(path: string): Promise<TvStore> {
@@ -44,18 +46,32 @@ export async function openTvs(path: string): Promise<TvStore> {
   let tvs = (await file.exists()) ? parseTvs(await file.json()) : [];
   if (!tvs.length) console.warn(`אין מסכים בקובץ ${path}`);
   let writing: Promise<void> = Promise.resolve();
+  const save = () => {
+    const text = JSON.stringify(tvs, null, 2);
+    return (writing = writing.catch(() => {}).then(async () => {
+      await Bun.write(`${path}.new`, text);
+      await rename(`${path}.new`, path);
+    }));
+  };
+  const plainMac = (tv: Tv) => tv['mac-address']?.replace(/[^0-9a-f]/gi, '').toUpperCase();
   return {
     all: () => tvs,
     saveKey(ip, key) {
       const tv = tvs.find((item) => item.ip === ip);
       if (!tv || tv['client-key'] === key) return writing;
       tvs = tvs.map((item) => (item === tv ? { ...item, 'client-key': key } : item));
-      const text = JSON.stringify(tvs, null, 2);
-      writing = writing.catch(() => {}).then(async () => {
-        await Bun.write(`${path}.new`, text);
-        await rename(`${path}.new`, path);
-      });
-      return writing;
+      return save();
+    },
+    add(tv) {
+      const mac = plainMac(tv);
+      const moved = tvs.find((item) => item.ip === tv.ip || (mac && plainMac(item) === mac));
+      if (moved) tvs = tvs.map((item) => (item === moved ? { ...item, ip: tv.ip, 'client-key': tv['client-key'] } : item));
+      else {
+        let name = tv.name.trim();
+        for (let i = 2; tvs.some((item) => item.name === name); i++) name = `${tv.name.trim()} ${i}`;
+        tvs = [...tvs, { ...tv, name }];
+      }
+      return save();
     }
   };
 }

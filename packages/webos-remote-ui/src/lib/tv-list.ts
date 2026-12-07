@@ -36,6 +36,8 @@ function write(name: string, value: unknown) {
 
 export interface TvList {
   tvs: Tv[];
+  /** מסכים שזוהו ברשת ועוד לא חוברו. */
+  found: Tv[];
   /** האם השרת יודע לנגן ב־DLNA. */
   music: boolean;
 }
@@ -43,18 +45,17 @@ export interface TvList {
 export async function fetchTvList(): Promise<TvList> {
   const response = await fetch(resolveProxyPath('/api/tvs'), { cache: 'no-store' });
   if (!response.ok) throw new Error(`tvs ${response.status}`);
-  const { tvs, music } = (await response.json()) as { tvs: Array<Record<string, string> & { dlnaOnly?: boolean }>; music: boolean };
-  return {
-    music,
-    tvs: tvs.map((item) => ({
-      id: item.id,
-      name: item.name,
-      ip: item.ip,
-      mac: item['mac-address'] ? normalizeMac(item['mac-address']) : undefined,
-      wolBroadcast: item.wol_broadcast?.trim() || undefined,
-      dlnaOnly: item.dlnaOnly
-    }))
-  };
+  type Item = Record<string, string> & { dlnaOnly?: boolean };
+  const { tvs, found = [], music } = (await response.json()) as { tvs: Item[]; found?: Item[]; music: boolean };
+  const read = (item: Item): Tv => ({
+    id: item.id,
+    name: item.name,
+    ip: item.ip,
+    mac: item['mac-address'] ? normalizeMac(item['mac-address']) : undefined,
+    wolBroadcast: item.wol_broadcast?.trim() || undefined,
+    dlnaOnly: item.dlnaOnly
+  });
+  return { music, tvs: tvs.map(read), found: found.map(read) };
 }
 
 export const loadLastTv = () => read<Tv>(LAST_TV);

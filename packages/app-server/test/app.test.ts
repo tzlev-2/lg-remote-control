@@ -7,6 +7,7 @@ import { fakeNetwork, settle } from './fake.ts';
 import { createApp } from '../src/app.ts';
 import { readConfig } from '../src/config.ts';
 import { images } from '../src/images.ts';
+import { broadcastFor, parseMac, parseWakeup } from '../src/neighbor.ts';
 import { openTvs, parseTvs, publicTv } from '../src/tvs.ts';
 import { tvTarget } from '../src/webos.ts';
 
@@ -14,11 +15,11 @@ let dir: string;
 beforeAll(async () => void (dir = await mkdtemp(join(tmpdir(), 'app-'))));
 afterAll(() => rm(dir, { recursive: true }));
 
-async function setup({ on = true, listed = true, modules }: { on?: boolean; listed?: boolean; modules?: string } = {}) {
+async function setup({ on = true, listed = true, modules, maker }: { on?: boolean; listed?: boolean; modules?: string; maker?: string } = {}) {
   const tvsFile = join(dir, `${crypto.randomUUID()}.json`);
   await Bun.write(tvsFile, JSON.stringify(listed ? [{ name: 'Salon', ip: '10.0.0.5', 'mac-address': 'AA:BB:CC:00:00:05', wol_broadcast: '10.0.0.255', 'client-key': 'secret' }] : []));
   await Bun.write(join(dir, 'presets.json'), JSON.stringify({ p: { renderer: { macAddress: 'aa-bb-cc-00-00-05' }, mediaServer: { udn: 'nas', folder: { objectId: '0' } } } }));
-  const net = fakeNetwork({ folderSize: 3 });
+  const net = fakeNetwork({ folderSize: 3, maker });
   const power = { on, log: [] as string[], async wake(mac: string, to?: string) { power.log.push(`${mac} ${to}`); power.on = true; }, isAwake: async () => power.on };
   const config = readConfig({ MODULES: modules, PRESETS_FILE: join(dir, 'presets.json'), UI_DIR: dir }, dir);
   const watcher = config.modules.has('dlna') ? await net.dlna.watch() : null;
@@ -150,4 +151,32 @@ test('צילום מסך בלי סוג קובץ מוצג, ותוכן אחר נח�
   expect((await picture.arrayBuffer()).byteLength).toBe(4);
   expect((await load('/b')).status).toBe(500);
   tv.stop(true);
+});
+
+test('מסך LG שאינו ברשימה מוצע לחיבור, ולא כנגן בלבד', async () => {
+  const lg = await setup({ listed: false, maker: 'LG Electronics.' });
+  expect(await lg.get('/api/tvs')).toMatchObject({ tvs: [], found: [{ id: 'uuid:tv', name: 'TV <salon>', ip: '10.0.0.5' }] });
+  const listed = await setup({ maker: 'LG Electronics.' });
+  expect((await listed.get('/api/tvs')).found).toEqual([]);
+  // בלי מודול השלט אפשר רק לנגן בו.
+  const music = await setup({ listed: false, maker: 'LG Electronics.', modules: 'dlna' });
+  expect(await music.get('/api/tvs')).toMatchObject({ tvs: [{ id: 'uuid:tv', dlnaOnly: true }], found: [] });
+});
+
+test('הוספת מסך: שם ייחודי, ומסך שכתובתו השתנתה לא מוכפל', async () => {
+  const { tvs, tvsFile } = await setup();
+  await tvs.add({ name: 'Salon', ip: '10.0.0.6', 'mac-address': 'AA:BB:CC:00:00:06', 'client-key': 'b' });
+  await tvs.add({ name: 'x', ip: '10.0.0.77', 'mac-address': 'aa-bb-cc-00-00-05', 'client-key': 'c' });
+  expect((await Bun.file(tvsFile).json()).map((tv: any) => [tv.name, tv.ip, tv['client-key']])).toEqual([['Salon', '10.0.0.77', 'c'], ['Salon 2', '10.0.0.6', 'b']]);
+});
+
+test('פרטי ההדלקה של מסך שזוהה', () => {
+  expect(parseWakeup('HTTP/1.1 200 OK\r\nST: x\r\nWAKEUP: MAC=aa:bb:cc:00:00:05;Timeout=60\r\n\r\n')).toBe('AA:BB:CC:00:00:05');
+  expect(parseWakeup('HTTP/1.1 200 OK\r\nST: x\r\n\r\n')).toBeUndefined();
+  expect(parseMac('Interface: 10.0.0.50 --- 0x15\r\n  10.0.0.5     aa-bb-cc-00-00-05     dynamic\r\n', '10.0.0.5')).toBe('AA:BB:CC:00:00:05');
+  expect(parseMac('10.0.0.5 dev eth0 lladdr aa:bb:cc:00:00:05 REACHABLE', '10.0.0.5')).toBe('AA:BB:CC:00:00:05');
+  expect(parseMac('10.0.0.55 dev eth0 lladdr aa:bb:cc:00:00:05 REACHABLE', '10.0.0.5')).toBeUndefined();
+  const networks = [{ address: '172.16.0.2', netmask: '255.255.0.0' }, { address: '192.168.1.50', netmask: '255.255.255.0' }];
+  expect(broadcastFor('192.168.1.41', networks)).toBe('192.168.1.255');
+  expect(broadcastFor('10.0.0.5', networks)).toBeUndefined();
 });

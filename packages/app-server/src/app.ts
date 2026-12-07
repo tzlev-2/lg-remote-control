@@ -4,9 +4,10 @@ import { Hono } from 'hono';
 import type { Config } from './config.ts';
 import { images } from './images.ts';
 import { media } from './media.ts';
+import { findNeighbor } from './neighbor.ts';
 import { createPlayers, playerRoutes } from './players.ts';
 import { presets } from './presets.ts';
-import { publicTv, type PublicTv, type TvStore } from './tvs.ts';
+import { publicTv, type PublicTv, type Tv, type TvStore } from './tvs.ts';
 import { webos } from './webos.ts';
 import { wol, type Power } from './wol.ts';
 
@@ -17,13 +18,20 @@ export interface Parts {
   watcher: Watcher | null;
   /** בלי הדלקה מרחוק: null. */
   power: Power | null;
+  neighbor?: typeof findNeighbor;
 }
 
 /** מחבר את המודולים הפעילים. כל מודול עובד גם כשהאחרים כבויים. */
-export function createApp({ config, tvs, watcher, power }: Parts) {
+export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor }: Parts) {
   const app = new Hono();
-  const relay = config.modules.has('webos') ? webos(tvs) : null;
   const players = watcher ? createPlayers(() => tvs.all(), watcher, power) : null;
+  const others = () => players?.targets().filter((item) => item.dlnaOnly) ?? [];
+  const relay = config.modules.has('webos')
+    ? webos(tvs, async (ip) => {
+        const tv = others().find((item) => item.lg && item.tv.ip === ip)?.tv;
+        return tv && { name: tv.name, ip, ...(await neighbor(ip)) };
+      })
+    : null;
 
   app.use('/api/*', async (c, next) => {
     // דף באתר אחר לא יכול לשלוח פקודות למסך.
@@ -33,8 +41,11 @@ export function createApp({ config, tvs, watcher, power }: Parts) {
 
   app.get('/api/tvs', (c) => {
     const listed: (PublicTv & { id: string })[] = tvs.all().map((tv) => ({ id: tv.name, ...publicTv(tv) }));
-    const others = players?.targets().filter((item) => item.dlnaOnly).map(({ tv }) => ({ id: players.idOf(tv), ...publicTv(tv), dlnaOnly: true })) ?? [];
-    return c.json({ tvs: [...listed, ...others], music: !!watcher, remote: !!relay });
+    const view = ({ tv }: { tv: Tv }) => ({ id: players!.idOf(tv), ...publicTv(tv) });
+    // מסך LG שאינו ברשימה צריך חיבור. נגן אחר מוכן לניגון מיד.
+    const isFound = (item: { lg?: boolean }) => !!relay && !!item.lg;
+    const ready = others().filter((item) => !isFound(item)).map((item) => ({ ...view(item), dlnaOnly: true }));
+    return c.json({ tvs: [...listed, ...ready], found: others().filter(isFound).map(view), music: !!watcher, remote: !!relay });
   });
 
   if (relay) app.route('/', relay.routes);

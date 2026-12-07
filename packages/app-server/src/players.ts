@@ -122,11 +122,11 @@ export function createPlayers(tvs: () => Tv[], watcher: Watcher, power: Power | 
   const sessions = new Map<string, Session>();
 
   /** המסכים שברשימה, ואחריהם מכשירי DLNA שאינם ברשימה. */
-  function targets(): { tv: Tv; dlnaOnly: boolean }[] {
+  function targets(): { tv: Tv; dlnaOnly: boolean; lg?: boolean }[] {
     const listed = tvs();
     const others = [...watcher.devices.values()]
       .filter((device) => device.isRenderer && !listed.some((tv) => tv.ip === device.address || (tv.udn && plainId(tv.udn) === plainId(device.id))))
-      .map((device) => ({ tv: { name: device.name, ip: device.address, udn: device.id }, dlnaOnly: true }));
+      .map((device) => ({ tv: { name: device.name, ip: device.address, udn: device.id }, dlnaOnly: true, lg: /^LG\b/i.test(device.info.manufacturer ?? '') }));
     return [...listed.map((tv) => ({ tv, dlnaOnly: false })), ...others];
   }
 

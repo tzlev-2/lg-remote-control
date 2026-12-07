@@ -18,6 +18,7 @@ class Rejected extends Error {}
 
 class RemoteState {
   tvs = $state<Tv[]>([]);
+  found = $state<Tv[]>([]);
   music = $state(false);
   listFailed = $state(false);
   selected = $state<Tv | null>(null);
@@ -53,6 +54,7 @@ class RemoteState {
     const list = await fetchTvList();
     this.music = list.music;
     if (JSON.stringify(list.tvs) !== JSON.stringify(this.tvs)) this.tvs = list.tvs;
+    if (JSON.stringify(list.found) !== JSON.stringify(this.found)) this.found = list.found;
   }
 
   select(tv: Tv) {
@@ -227,11 +229,22 @@ class RemoteState {
     }
     if (run !== this.#run) return;
     this.phase = 'connected';
+    void this.#useListed(tv, run);
     this.#remote?.on('disconnect', () => {
       if (run === this.#run) void this.start();
     });
     this.#keepAlive = setInterval(() => void this.#refreshVolume(), KEEP_ALIVE);
     void this.#refreshVolume();
+  }
+
+  /** מסך שזוהה ברשת נכנס לרשימה כשמאשרים אותו, ומכאן ממשיכים איתו. */
+  async #useListed(tv: Tv, run: number) {
+    if (tv.id === MANUAL_NAME || this.tvs.some((item) => item.id === tv.id)) return;
+    await this.refreshList().catch(() => {});
+    const listed = this.tvs.find((item) => item.ip === tv.ip);
+    if (run !== this.#run || !listed) return;
+    this.selected = listed;
+    saveLastTv(listed);
   }
 
   #connectOnce(tv: Tv): Promise<void> {

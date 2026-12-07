@@ -56,14 +56,14 @@ export const NAS = 'http://10.0.0.9:8200/root.xml';
 
 const service = (name: string) =>
   `<service><serviceType>urn:schemas-upnp-org:service:${name}:1</serviceType><serviceId>urn:upnp-org:serviceId:${name}</serviceId><SCPDURL>/${name}.xml</SCPDURL><controlURL>/control/${name}</controlURL><eventSubURL>/event/${name}</eventSubURL></service>`;
-export const describe_ = (udn: string, type: string, name: string, services: string[]) =>
-  `<?xml version="1.0"?><root xmlns="urn:schemas-upnp-org:device-1-0"><device><deviceType>urn:schemas-upnp-org:device:${type}:1</deviceType><friendlyName>${escapeXml(name)}</friendlyName><manufacturer>Acme</manufacturer><UDN>${udn}</UDN><serviceList>${services.map(service).join('')}</serviceList></device></root>`;
+export const describe_ = (udn: string, type: string, name: string, services: string[], maker = 'Acme') =>
+  `<?xml version="1.0"?><root xmlns="urn:schemas-upnp-org:device-1-0"><device><deviceType>urn:schemas-upnp-org:device:${type}:1</deviceType><friendlyName>${escapeXml(name)}</friendlyName><manufacturer>${maker}</manufacturer><UDN>${udn}</UDN><serviceList>${services.map(service).join('')}</serviceList></device></root>`;
 
 export const alive = (udn: string, location: string, age = 1800) =>
   `NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nCACHE-CONTROL: max-age=${age}\r\nLOCATION: ${location}\r\nNTS: ssdp:alive\r\nNT: upnp:rootdevice\r\nUSN: ${udn}::upnp:rootdevice\r\n\r\n`;
 
 /** A network with one TV and one media server. */
-export function fakeNetwork({ supportsNext = true, folderSize = 450 } = {}) {
+export function fakeNetwork({ supportsNext = true, folderSize = 450, maker = 'Acme' } = {}) {
   const clock = fakeClock();
   const listeners = new Set<(text: string) => void>();
   const tv = { state: 'NO_MEDIA_PRESENT', url: '', next: '', position: 0, duration: 30, volume: 10, muted: false, log: [] as string[], refuseOnce: 0, dead: false };
@@ -99,7 +99,7 @@ export function fakeNetwork({ supportsNext = true, folderSize = 450 } = {}) {
     },
     async http({ url, body = '', headers }) {
       if (tv.dead && url.includes('10.0.0.5')) throw new Error('dead');
-      if (url === TV) return { status: 200, text: describe_('uuid:tv', 'MediaRenderer', 'TV <salon>', ['AVTransport', 'RenderingControl', 'ConnectionManager']) };
+      if (url === TV) return { status: 200, text: describe_('uuid:tv', 'MediaRenderer', 'TV <salon>', ['AVTransport', 'RenderingControl', 'ConnectionManager'], maker) };
       if (url === NAS) return { status: 200, text: describe_('uuid:nas', 'MediaServer', 'NAS', ['ContentDirectory']) };
       const action = /#(\w+)"/.exec(headers?.SOAPAction ?? '')![1]!;
       const call = findNode(parseXml(body), action)!;
