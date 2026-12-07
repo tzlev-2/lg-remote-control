@@ -7,6 +7,7 @@ import { media } from './media.ts';
 import { findNeighbor } from './neighbor.ts';
 import { createPlayers, playerRoutes } from './players.ts';
 import { presets } from './presets.ts';
+import { settings } from './settings.ts';
 import { publicTv, type PublicTv, type Tv, type TvStore } from './tvs.ts';
 import { webos } from './webos.ts';
 import { wol, type Power } from './wol.ts';
@@ -48,6 +49,7 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
     return c.json({ tvs: [...listed, ...ready], found: others().filter(isFound).map(view), music: !!watcher, remote: !!relay });
   });
 
+  app.route('/', settings(tvs, neighbor));
   if (relay) app.route('/', relay.routes);
   if (power) app.route('/', wol(power));
   if (watcher && players) {

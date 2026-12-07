@@ -2,7 +2,10 @@ import { rename } from 'node:fs/promises';
 
 /** רשומת מסך אחת, לשלט, להדלקה ול־DLNA. */
 export interface Tv {
+  /** מזהה קבוע. */
   name: string;
+  /** השם שמוצג, אם שינו אותו. */
+  label?: string;
   ip: string;
   'mac-address'?: string;
   wol_broadcast?: string;
@@ -10,11 +13,11 @@ export interface Tv {
   udn?: string;
 }
 
-export type PublicTv = Pick<Tv, 'name' | 'ip' | 'mac-address' | 'wol_broadcast'> & { dlnaOnly?: boolean };
+export type PublicTv = Pick<Tv, 'name' | 'label' | 'ip' | 'mac-address' | 'wol_broadcast'> & { dlnaOnly?: boolean };
 
 /** בלי מפתח החיבור, שנשאר בשרת. */
-export function publicTv({ name, ip, 'mac-address': mac, wol_broadcast }: Tv): PublicTv {
-  return { name, ip, 'mac-address': mac, wol_broadcast };
+export function publicTv({ name, label, ip, 'mac-address': mac, wol_broadcast }: Tv): PublicTv {
+  return { name, label, ip, 'mac-address': mac, wol_broadcast };
 }
 
 export function parseTvs(value: unknown): Tv[] {
@@ -39,6 +42,9 @@ export interface TvStore {
   saveKey(ip: string, key: string): Promise<void>;
   /** מוסיף מסך. אם הוא כבר ברשימה וכתובת ה־IP שלו השתנתה, מעדכן אותו. */
   add(tv: Tv): Promise<void>;
+  rename(name: string, label: string): Promise<void>;
+  move(name: string, to: number): Promise<void>;
+  remove(name: string): Promise<void>;
 }
 
 export async function openTvs(path: string): Promise<TvStore> {
@@ -65,12 +71,25 @@ export async function openTvs(path: string): Promise<TvStore> {
     add(tv) {
       const mac = plainMac(tv);
       const moved = tvs.find((item) => item.ip === tv.ip || (mac && plainMac(item) === mac));
-      if (moved) tvs = tvs.map((item) => (item === moved ? { ...item, ip: tv.ip, 'client-key': tv['client-key'] } : item));
+      if (moved) tvs = tvs.map((item) => (item === moved ? { ...item, ip: tv.ip, 'client-key': tv['client-key'] ?? item['client-key'] } : item));
       else {
         let name = tv.name.trim();
         for (let i = 2; tvs.some((item) => item.name === name); i++) name = `${tv.name.trim()} ${i}`;
         tvs = [...tvs, { ...tv, name }];
       }
+      return save();
+    },
+    rename(name, label) {
+      tvs = tvs.map((item) => (item.name === name ? { ...item, label } : item));
+      return save();
+    },
+    move(name, to) {
+      const tv = tvs.find((item) => item.name === name);
+      if (tv) tvs = tvs.filter((item) => item !== tv).toSpliced(to, 0, tv);
+      return save();
+    },
+    remove(name) {
+      tvs = tvs.filter((item) => item.name !== name);
       return save();
     }
   };

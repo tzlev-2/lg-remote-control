@@ -1,14 +1,5 @@
 /** כל הטקסטים של הממשק במקום אחד. */
 
-/** שמות תצוגה למסכים, לפי השם ב־tv-list.json. מסך שלא מופיע כאן מוצג בשמו. */
-const TV_LABELS: Record<string, string> = {
-  'Turciz-Living-Room': 'טורקיז סלון',
-  'Turciz-Basement': 'טורקיז מרתף',
-  'Galim-Living-Room': 'גלים סלון'
-};
-
-export const tvLabel = (name: string) => TV_LABELS[name] ?? name;
-
 export const t = {
   title: 'שלט למסך',
   pickTv: 'בחירת מסך',
@@ -116,14 +107,38 @@ export const t = {
     refused: 'המסך לא הצליח לנגן את השיר.'
   } as Record<string, string>,
 
-  manual: 'מסך אחר',
+  settings: 'הגדרות',
+  backToRemote: 'חזרה לשלט',
+  myTvs: 'המסכים שלי',
+  myTvsHint: 'שינוי כאן חל על כל מי שמשתמש בשלט.',
+  myTvsNone: 'עוד אין מסכים ברשימה.',
+  editTv: 'עריכה',
+  tvName: 'שם המסך',
+  save: 'שמירה',
+  removeTv: 'הסרת המסך',
+  removeTvAsk: (name: string) => `להסיר את ${name}?`,
+  removeTvHint: 'המסך יוסר אצל כולם. כדי להחזיר אותו יהיה צריך לאשר שוב את החיבור על המסך.',
+  saveFailed: 'השינוי לא נשמר. נסו שוב.',
+
+  addTv: 'הוספת מסך',
   found: 'מסכים שנמצאו ברשת',
+  foundHint: 'לוחצים על מסך, ומאשרים את החיבור על הטלוויזיה.',
   foundNone: 'לא נמצאו מסכים חדשים. המסך צריך להיות דלוק ומחובר לאותה רשת.',
   manualEnter: 'הזנת כתובת ידנית',
+  manualName: 'שם (לא חובה)',
   manualIp: 'כתובת IP',
-  manualMac: 'כתובת MAC (להדלקה מרחוק)',
-  manualKey: 'מפתח חיבור (לא חובה)',
+  manualMac: 'כתובת MAC להדלקה מרחוק (לא חובה)',
   manualIpBad: 'כתובת IP לא תקינה. לדוגמה: 192.168.1.42',
   manualMacBad: 'כתובת MAC לא תקינה. לדוגמה: AA:BB:CC:DD:EE:FF',
-  manualConnect: 'חיבור'
+  manualAdd: 'הוספה וחיבור',
+
+  app: 'אפליקציה',
+  install: 'התקנת האפליקציה',
+  installHint: {
+    installed: 'השלט מותקן כאפליקציה.',
+    button: 'אפשר להתקין את השלט כאפליקציה, עם סמל במסך הבית.',
+    ios: 'להתקנה: ב־Safari לוחצים על כפתור השיתוף, ואז על "הוספה למסך הבית".',
+    insecure: 'ההתקנה אפשרית רק בכתובת שמתחילה ב־https.',
+    menu: 'להתקנה: פותחים את תפריט הדפדפן ובוחרים "התקנת האפליקציה" או "הוספה למסך הבית".'
+  }
 };

@@ -25,7 +25,7 @@ async function setup({ on = true, listed = true, modules, maker }: { on?: boolea
   const watcher = config.modules.has('dlna') ? await net.dlna.watch() : null;
   await settle();
   const tvs = await openTvs(tvsFile);
-  const app = createApp({ config, tvs, watcher, power: config.modules.has('wol') ? power : null });
+  const app = createApp({ config, tvs, watcher, power: config.modules.has('wol') ? power : null, neighbor: async () => ({ 'mac-address': 'AA:BB:CC:00:00:99', wol_broadcast: '10.0.0.255' }) });
   const post = (path: string, body: object, headers = {}) => app.request(path, { method: 'POST', body: JSON.stringify(body), headers });
   const get = async (path: string) => (await app.request(path)).json() as any;
   return { app, net, power, tvs, tvsFile, post, get };
@@ -179,4 +179,24 @@ test('פרטי ההדלקה של מסך שזוהה', () => {
   const networks = [{ address: '172.16.0.2', netmask: '255.255.0.0' }, { address: '192.168.1.50', netmask: '255.255.255.0' }];
   expect(broadcastFor('192.168.1.41', networks)).toBe('192.168.1.255');
   expect(broadcastFor('10.0.0.5', networks)).toBeUndefined();
+});
+
+test('עריכת רשימת המסכים', async () => {
+  const { app, post, get, tvsFile } = await setup();
+  const send = async (method: string, path: string, body?: object, headers = {}) => (await app.request(path, { method, body: JSON.stringify(body), headers })).status;
+  expect((await (await post('/api/tvs', { ip: '10.0.0.9', name: 'מרפסת/גג' })).json()) as any).toEqual({ id: 'מרפסת/גג' });
+  expect((await post('/api/tvs', { ip: '10.0.0.9' })).status).toBe(409);
+  for (const body of [{ ip: '8.8.8.8' }, { ip: '10.0.0.8', mac: 'x' }, { ip: '10.0.0.8', name: ' ' }]) expect((await post('/api/tvs', body)).status).toBe(400);
+
+  const path = `/api/tvs/${encodeURIComponent('מרפסת/גג')}`;
+  expect(await send('PATCH', path, { to: 0 })).toBe(200);
+  expect(await send('PATCH', '/api/tvs/Salon', { name: 'סלון' })).toBe(200);
+  expect(await send('PATCH', '/api/tvs/Salon', { name: '' })).toBe(400);
+  expect(await send('PATCH', '/api/tvs/none', { name: 'x' })).toBe(404);
+  expect((await get('/api/tvs')).tvs).toMatchObject([{ id: 'מרפסת/גג', 'mac-address': 'AA:BB:CC:00:00:99' }, { id: 'Salon', label: 'סלון' }]);
+  expect((await Bun.file(tvsFile).json())[1]).toMatchObject({ name: 'Salon', 'client-key': 'secret' });
+
+  expect(await send('DELETE', path, undefined, { 'sec-fetch-site': 'cross-site' })).toBe(403);
+  expect(await send('DELETE', path)).toBe(200);
+  expect(await Bun.file(tvsFile).json()).toHaveLength(1);
 });

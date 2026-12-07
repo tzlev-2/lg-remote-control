@@ -1,4 +1,3 @@
-import { STORED_KEY } from 'lg-webos-remote';
 import { resolveProxyPath } from './env';
 import { normalizeMac } from './network';
 
@@ -9,14 +8,11 @@ export interface Tv {
   mac?: string;
   /** הכתובת שאליה השרת שולח את פקודת ההדלקה. */
   wolBroadcast?: string;
-  key?: string;
   /** נגן DLNA שאינו מסך LG: אפשר לנגן בו, אבל אין לו שלט. */
   dlnaOnly?: boolean;
 }
 
 const LAST_TV = 'webos-remote-ui:last-tv';
-const PAIRED_KEYS = 'webos-remote-ui:paired-keys';
-export const MANUAL_NAME = 'manual';
 
 function read<T>(name: string): T | null {
   try {
@@ -49,7 +45,7 @@ export async function fetchTvList(): Promise<TvList> {
   const { tvs, found = [], music } = (await response.json()) as { tvs: Item[]; found?: Item[]; music: boolean };
   const read = (item: Item): Tv => ({
     id: item.id,
-    name: item.name,
+    name: item.label ?? item.name,
     ip: item.ip,
     mac: item['mac-address'] ? normalizeMac(item['mac-address']) : undefined,
     wolBroadcast: item.wol_broadcast?.trim() || undefined,
@@ -58,25 +54,23 @@ export async function fetchTvList(): Promise<TvList> {
   return { music, tvs: tvs.map(read), found: found.map(read) };
 }
 
-export const loadLastTv = () => read<Tv>(LAST_TV);
+export const loadLastTv = () => read<Pick<Tv, 'id'>>(LAST_TV);
 
-/** מסך מהרשימה נשמר במזהה בלבד, כדי ששינוי בשרת ייכנס לתוקף. */
-export function saveLastTv(tv: Tv) {
-  write(LAST_TV, tv.id === MANUAL_NAME ? tv : { id: tv.id });
-}
+/** נשמר המזהה בלבד, כדי ששינוי בשרת ייכנס לתוקף. */
+export const saveLastTv = (tv: Tv) => write(LAST_TV, { id: tv.id });
 
 export const clearLastTv = () => write(LAST_TV, null);
 
-type PairedKeys = Record<string, { listKey: string; key: string }>;
-
-/** המפתחות של המסכים שברשימה נמצאים בשרת. כאן רק מפתח של מסך שהוזן ידנית. */
-export function effectiveKey(tv: Tv): string | undefined {
-  if (tv.id !== MANUAL_NAME) return undefined;
-  const paired = read<PairedKeys>(PAIRED_KEYS)?.[tv.ip];
-  return paired && paired.listKey === (tv.key ?? '') ? paired.key : tv.key;
+async function send(method: string, path: string, body?: object) {
+  const response = await fetch(resolveProxyPath(path), { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  const result = (await response.json().catch(() => ({}))) as { id?: string; error?: string };
+  if (!response.ok) throw new Error(result.error ?? `${path} ${response.status}`);
+  return result;
 }
 
-export function savePairedKey(tv: Tv, key: string) {
-  if (tv.id !== MANUAL_NAME || key === tv.key || key === STORED_KEY) return;
-  write(PAIRED_KEYS, { ...read<PairedKeys>(PAIRED_KEYS), [tv.ip]: { listKey: tv.key ?? '', key } });
-}
+const pathOf = (tv: Tv) => `/api/tvs/${encodeURIComponent(tv.id)}`;
+
+export const addTv = async (tv: { ip: string; mac?: string; name?: string }) => (await send('POST', '/api/tvs', tv)).id;
+export const renameTv = (tv: Tv, name: string) => send('PATCH', pathOf(tv), { name });
+export const moveTv = (tv: Tv, to: number) => send('PATCH', pathOf(tv), { to });
+export const removeTv = (tv: Tv) => send('DELETE', pathOf(tv));
