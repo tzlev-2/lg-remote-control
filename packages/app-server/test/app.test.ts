@@ -6,6 +6,7 @@ import { addKey, takeKey } from 'lg-webos-remote';
 import { fakeNetwork, settle } from './fake.ts';
 import { createApp } from '../src/app.ts';
 import { readConfig } from '../src/config.ts';
+import { images } from '../src/images.ts';
 import { openTvs, parseTvs, publicTv } from '../src/tvs.ts';
 import { tvTarget } from '../src/webos.ts';
 
@@ -126,4 +127,27 @@ test('רשימה מהשרת הישן: המפתח נקרא, ולא יוצא לד�
 test('קישור שמור לשרת הישן מגיע לממשק', async () => {
   const { app } = await setup();
   for (const path of ['/v2', '/v2/', '/v3/']) expect((await app.request(path)).headers.get('location')).toBe('/');
+});
+
+test('צילום מסך בלי סוג קובץ מוצג, ותוכן אחר נחסם', async () => {
+  // Bun.serve מוסיף סוג קובץ לבד, ולכן התשובה נכתבת ישירות.
+  const bodies: Record<string, Uint8Array> = { '/a.jpg': new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), '/b': new TextEncoder().encode('<html>') };
+  const tv = Bun.listen({
+    hostname: '127.0.0.1',
+    port: 0,
+    socket: {
+      data(socket, data) {
+        const body = bodies[String(data).split(' ')[1]!]!;
+        socket.write(`HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n`);
+        socket.end(body);
+      }
+    }
+  });
+  const app = images((host) => host === '127.0.0.1');
+  const load = (path: string) => app.request(`/proxy?url=${encodeURIComponent(`http://127.0.0.1:${tv.port}${path}`)}`);
+  const picture = await load('/a.jpg');
+  expect(picture.headers.get('content-type')).toBe('image/jpeg');
+  expect((await picture.arrayBuffer()).byteLength).toBe(4);
+  expect((await load('/b')).status).toBe(500);
+  tv.stop(true);
 });
