@@ -3,10 +3,12 @@ import { expect, test, type Page } from '@playwright/test';
 const mock = (page: Page, data: object) => page.request.post('/mock', { data });
 const log = async (page: Page) => (await (await page.request.get('/mock')).json()).log as string[];
 const living = (page: Page) => page.getByRole('button', { name: 'טורקיז סלון' });
+const openSettings = (page: Page) => page.getByRole('button', { name: 'הגדרות' }).click();
+const picker = (page: Page) => page.getByRole('navigation', { name: 'בחירת מסך' }).getByRole('button');
 const connected = (page: Page) => expect(page.getByText('מחובר', { exact: true })).toBeVisible();
 
 test.beforeEach(async ({ page }) => {
-  await mock(page, { on: true, stage: 'idle', player: null, checkDelay: 0, reject: false, prompt: false, volume: 12, muted: false, log: [], found: false, paired: false });
+  await mock(page, { on: true, stage: 'idle', player: null, checkDelay: 0, reject: false, prompt: false, volume: 12, muted: false, log: [], found: false, paired: false, reset: true });
   await page.goto('./');
 });
 
@@ -253,11 +255,11 @@ test('אפשר להתקין כאפליקציה, והיא נפתחת גם כשה�
 });
 
 test('מסך שזוהה ברשת: בוחרים, מאשרים על המסך, והוא נכנס לרשימה', async ({ page }) => {
-  await page.getByRole('button', { name: 'מסך אחר' }).click();
+  await openSettings(page);
   await expect(page.getByText('לא נמצאו מסכים חדשים')).toBeVisible();
-  await page.getByRole('button', { name: 'ביטול' }).click();
+  await page.getByRole('button', { name: 'חזרה לשלט' }).click();
   await mock(page, { found: true, prompt: true });
-  await page.getByRole('button', { name: 'מסך אחר' }).click();
+  await openSettings(page);
   await page.getByRole('button', { name: 'LG Bedroom' }).click();
   await expect(page.getByText('מחכה לאישור על המסך')).toBeVisible();
   await connected(page);
@@ -265,4 +267,68 @@ test('מסך שזוהה ברשת: בוחרים, מאשרים על המסך, וה
   await mock(page, { prompt: false });
   await page.reload();
   await connected(page);
+});
+
+test('הגדרות: שינוי שם, סדר והסרה', async ({ page }) => {
+  await living(page).click();
+  await connected(page);
+  await openSettings(page);
+  await page.getByRole('button', { name: 'עריכה: גלים סלון' }).click();
+  await page.getByLabel('שם המסך').fill('חדר משחקים');
+  await page.getByRole('button', { name: 'שמירה' }).click();
+  await page.getByRole('button', { name: 'הזזה למעלה: חדר משחקים' }).click();
+  await page.goBack();
+  await expect(picker(page)).toHaveText(['טורקיז מרתף', 'חדר משחקים', 'טורקיז סלון', 'Kodi']);
+  await connected(page);
+
+  await openSettings(page);
+  await page.getByRole('button', { name: 'עריכה: טורקיז סלון' }).click();
+  await page.getByRole('button', { name: 'הסרת המסך' }).click();
+  await expect(page.getByRole('heading', { name: 'להסיר את טורקיז סלון?' })).toBeVisible();
+  await page.getByRole('button', { name: 'ביטול' }).click();
+  await page.getByRole('button', { name: 'עריכה: טורקיז סלון' }).click();
+  await page.getByRole('button', { name: 'הסרת המסך' }).click();
+  await page.getByRole('button', { name: 'הסרת המסך' }).click();
+  await expect(page.getByRole('button', { name: 'עריכה: טורקיז סלון' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'חזרה לשלט' }).click();
+  await expect(picker(page)).toHaveText(['טורקיז מרתף', 'חדר משחקים', 'Kodi']);
+  await expect(page.getByText('איזה מסך להפעיל?')).toBeVisible();
+});
+
+test('הגדרות: הוספה ידנית', async ({ page }) => {
+  await openSettings(page);
+  await page.getByText('הזנת כתובת ידנית').click();
+  const add = page.getByRole('button', { name: 'הוספה וחיבור' });
+  await page.getByLabel('כתובת IP').fill('10.0.0');
+  await add.click();
+  await expect(page.getByRole('alert')).toContainText('כתובת IP לא תקינה');
+  await page.getByLabel('כתובת IP').fill('10.0.0.42');
+  await add.click();
+  await expect(page.getByRole('alert')).toHaveText('המסך כבר ברשימה.');
+  await page.getByLabel('כתובת IP').fill('10.0.0.60');
+  await page.getByLabel('שם (לא חובה)').fill('מרפסת');
+  await add.click();
+  await connected(page);
+  await expect(page.getByRole('button', { name: 'מרפסת', pressed: true })).toBeVisible();
+});
+
+test('הרבה מסכים: השורה נגללת, והדף לא', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  for (let i = 1; i <= 4; i++) await page.request.post('/api/tvs', { data: { ip: `10.0.1.${i}`, name: `חדר ${i}` } });
+  await page.reload();
+  await picker(page).last().click();
+  await expect(picker(page).last()).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'הגדרות' })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('הגדרות: התקנת האפליקציה', async ({ page }) => {
+  await openSettings(page);
+  await page.evaluate(() => {
+    const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: async () => void dispatchEvent(new Event('appinstalled')) });
+    dispatchEvent(event);
+  });
+  await page.getByRole('button', { name: 'התקנת האפליקציה' }).click();
+  await expect(page.getByText('השלט מותקן כאפליקציה.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'התקנת האפליקציה' })).toHaveCount(0);
 });

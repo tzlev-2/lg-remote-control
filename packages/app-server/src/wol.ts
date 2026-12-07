@@ -7,6 +7,7 @@ export interface Power {
 }
 
 const MAC = /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i;
+export const isMac = (value: unknown): value is string => typeof value === 'string' && MAC.test(value);
 const seconds = (value: unknown, fallback: number) => (typeof value === 'number' && value >= 0 ? Math.min(value, 90) : fallback);
 
 export async function waitAwake(power: Power, ip: string, timeout: number, signal?: AbortSignal): Promise<boolean> {
@@ -27,7 +28,7 @@ export function wol(power: Power) {
     if (typeof ipAddress !== 'string' || !isPrivateIp(ipAddress)) return bad('כתובת ה־IP אינה תקינה.');
     if (broadcast !== undefined && broadcast !== '255.255.255.255' && !isPrivateIp(String(broadcast))) return bad('כתובת השידור אינה תקינה.');
     if (!dryRun) {
-      if (typeof macAddress !== 'string' || !MAC.test(macAddress)) return bad('כתובת ה־MAC אינה תקינה.');
+      if (!isMac(macAddress)) return bad('כתובת ה־MAC אינה תקינה.');
       try {
         await power.wake(macAddress, broadcast);
       } catch (error) {

@@ -7,11 +7,13 @@ const songs = ['לכה דודי', 'שלום עליכם', 'מנוחה ושמחה'
 const sockets = new Set<Bun.ServerWebSocket<{ target: string }>>();
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><rect width="960" height="540" fill="#24566b"/><circle cx="700" cy="150" r="70" fill="#f2c14e"/><path d="M0 420l260-190 210 150 170-110 320 220v50H0z" fill="#12313d"/></svg>`;
-const list = [
-  { name: 'Turciz-Basement', ip: '10.0.0.41', 'mac-address': 'AA:BB:CC:00:00:41', 'client-key': 'k41' },
-  { name: 'Turciz-Living-Room', ip: '10.0.0.42', 'mac-address': 'AA:BB:CC:00:00:42', wol_broadcast: '10.0.0.255', 'client-key': 'k42' },
-  { name: 'Galim-Living-Room', ip: '10.0.0.43', 'mac-address': 'AA:BB:CC:00:00:43', 'client-key': 'k43' }
+interface Item { name: string; label?: string; ip: string; 'mac-address'?: string; wol_broadcast?: string; 'client-key'?: string }
+const initial: Item[] = [
+  { name: 'Turciz-Basement', label: 'טורקיז מרתף', ip: '10.0.0.41', 'mac-address': 'AA:BB:CC:00:00:41', 'client-key': 'k41' },
+  { name: 'Turciz-Living-Room', label: 'טורקיז סלון', ip: '10.0.0.42', 'mac-address': 'AA:BB:CC:00:00:42', wol_broadcast: '10.0.0.255', 'client-key': 'k42' },
+  { name: 'Galim-Living-Room', label: 'גלים סלון', ip: '10.0.0.43', 'mac-address': 'AA:BB:CC:00:00:43', 'client-key': 'k43' }
 ];
+let list = [...initial];
 
 Bun.serve<{ target: string }, never>({
   port: Number(process.env.PORT ?? 4180),
@@ -20,9 +22,11 @@ Bun.serve<{ target: string }, never>({
     const url = new URL(request.url);
     if (url.pathname === '/mock') {
       if (request.method === 'POST') {
-        const body = (await request.json()) as Partial<typeof tv> & { drop?: boolean };
+        const body = (await request.json()) as Partial<typeof tv> & { drop?: boolean; reset?: boolean };
         if (body.drop) for (const socket of sockets) socket.close();
         delete body.drop;
+        if (body.reset) list = [...initial];
+        delete body.reset;
         Object.assign(tv, body);
       }
       return Response.json(tv);
@@ -42,9 +46,26 @@ Bun.serve<{ target: string }, never>({
       return Response.json({ status: tv.on ? 'awake' : 'offline' });
     }
     if (url.pathname === '/proxy') return new Response(svg, { headers: { 'content-type': 'image/svg+xml' } });
+    if (url.pathname === '/api/tvs' && request.method === 'POST') {
+      const body = (await request.json()) as { ip: string; name?: string };
+      if (list.some((item) => item.ip === body.ip)) return Response.json({ error: 'המסך כבר ברשימה.' }, { status: 409 });
+      list.push({ name: body.name ?? body.ip, ip: body.ip });
+      return Response.json({ id: body.name ?? body.ip });
+    }
+    if (url.pathname.startsWith('/api/tvs/')) {
+      const item = list.find((tv) => tv.name === decodeURIComponent(url.pathname.slice(9)))!;
+      const rest = list.filter((tv) => tv !== item);
+      if (request.method === 'DELETE') list = rest;
+      else {
+        const body = (await request.json()) as { name?: string; to?: number };
+        if (body.name) list = list.map((tv) => (tv === item ? { ...tv, label: body.name } : tv));
+        if (body.to !== undefined) list = rest.toSpliced(body.to, 0, item);
+      }
+      return Response.json({ ok: true });
+    }
     if (url.pathname === '/api/tvs') {
       const tvs = list.map(({ 'client-key': _, ...item }) => ({ id: item.name, ...item }));
-      const fresh = { name: 'LG Bedroom', ip: '10.0.0.44' };
+      const fresh = { name: 'LG Bedroom', ip: '10.0.0.44' } as Item;
       if (tv.paired) tvs.push({ id: fresh.name, ...fresh, 'mac-address': 'AA:BB:CC:00:00:44' });
       const found = tv.found && !tv.paired ? [{ id: 'uuid:lg', ...fresh }] : [];
       return Response.json({ music: true, remote: true, found, tvs: [...tvs, { id: 'uuid:kodi', name: 'Kodi', ip: '10.0.0.50', dlnaOnly: true }] });

@@ -2,7 +2,7 @@ import { WebOSRemote } from 'lg-webos-remote';
 import { resolveProxyPath, resolveWebSocketUrl } from './env';
 import { isValidMac } from './network';
 import { t } from './texts';
-import { clearLastTv, effectiveKey, fetchTvList, loadLastTv, MANUAL_NAME, savePairedKey, saveLastTv, type Tv } from './tv-list';
+import { clearLastTv, fetchTvList, loadLastTv, saveLastTv, type Tv } from './tv-list';
 import { wakeService } from './wake-service';
 
 export type Phase = keyof typeof t.status;
@@ -45,7 +45,7 @@ class RemoteState {
     if (this.selected) return;
     const last = loadLastTv();
     if (!last) return;
-    const tv = last.id === MANUAL_NAME ? last : this.tvs.find((item) => item.id === last.id);
+    const tv = this.tvs.find((item) => item.id === last.id);
     if (tv) this.select(tv);
   }
 
@@ -239,7 +239,7 @@ class RemoteState {
 
   /** מסך שזוהה ברשת נכנס לרשימה כשמאשרים אותו, ומכאן ממשיכים איתו. */
   async #useListed(tv: Tv, run: number) {
-    if (tv.id === MANUAL_NAME || this.tvs.some((item) => item.id === tv.id)) return;
+    if (this.tvs.some((item) => item.id === tv.id)) return;
     await this.refreshList().catch(() => {});
     const listed = this.tvs.find((item) => item.ip === tv.ip);
     if (run !== this.#run || !listed) return;
@@ -250,7 +250,6 @@ class RemoteState {
   #connectOnce(tv: Tv): Promise<void> {
     const remote = new WebOSRemote({
       ip: tv.ip,
-      clientKey: effectiveKey(tv),
       proxyUrl: resolveWebSocketUrl('/ws')
     });
     this.#remote = remote;
@@ -272,10 +271,7 @@ class RemoteState {
         clearTimeout(timer);
         timer = setTimeout(() => reject(new Error('prompt timeout')), PROMPT_TIMEOUT);
       });
-      remote.once('registered', (key) => {
-        savePairedKey(tv, key);
-        finish(resolve);
-      });
+      remote.once('registered', () => finish(resolve));
       remote.connect().catch((error) => finish(() => reject(error)));
     });
   }

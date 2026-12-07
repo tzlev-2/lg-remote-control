@@ -1,33 +1,47 @@
 <script lang="ts">
   import { remote } from '$lib/remote.svelte';
-  import { t, tvLabel } from '$lib/texts';
-  import { MANUAL_NAME } from '$lib/tv-list';
+  import { t } from '$lib/texts';
   import Icon from './Icon.svelte';
 
-  let { onmanual }: { onmanual: () => void } = $props();
+  let { onsettings }: { onsettings: () => void } = $props();
+
+  /** מעל ארבעה מסכים השורה נגללת, והמסך שנבחר נשאר גלוי. */
+  const many = $derived(remote.tvs.length > 4);
+
+  function reveal(selected: boolean) {
+    return (node: HTMLElement) => {
+      if (selected) node.scrollIntoView({ block: 'nearest', inline: 'center' });
+    };
+  }
 </script>
 
-<nav aria-label={t.pickTv}>
-  {#each remote.tvs as tv (tv.id)}
-    <button type="button" aria-pressed={remote.selected?.id === tv.id} onclick={() => remote.select(tv)}>
-      {tvLabel(tv.name)}
-    </button>
-  {/each}
-  <button
-    type="button"
-    class="more"
-    aria-pressed={remote.selected?.id === MANUAL_NAME}
-    aria-label={t.manual}
-    title={t.manual}
-    onclick={onmanual}><Icon name="more" /></button
-  >
-</nav>
+<div class="bar">
+  <nav aria-label={t.pickTv} class:many>
+    {#each remote.tvs as tv (tv.id)}
+      <button type="button" aria-pressed={remote.selected?.id === tv.id} {@attach reveal(remote.selected?.id === tv.id)} onclick={() => remote.select(tv)}>
+        {tv.name}
+      </button>
+    {/each}
+  </nav>
+  <button type="button" class="settings" aria-label={t.settings} title={t.settings} onclick={onsettings}><Icon name="gear" /></button>
+</div>
 
 <style>
+  .bar,
   nav {
     display: flex;
-    flex-wrap: wrap;
     gap: 0.4rem;
+  }
+
+  nav {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .many {
+    overflow-x: auto;
+    border-radius: 0.9rem;
+    scrollbar-width: none;
   }
 
   button {
@@ -37,6 +51,20 @@
     border-radius: 0.9rem;
     background: var(--surface);
     line-height: 1.15;
+  }
+
+  .many button {
+    flex: 0 0 auto;
+    inline-size: 5.25rem;
+  }
+
+  nav button {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  button:focus-visible {
+    outline-offset: -3px;
   }
 
   button[aria-pressed='true'] {
@@ -53,7 +81,7 @@
     }
   }
 
-  .more {
+  .settings {
     flex: 0 0 2.9rem;
     display: grid;
     place-items: center;

@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { pushState } from '$app/navigation';
+  import { page } from '$app/state';
   import { music } from '$lib/music.svelte';
   import { remote } from '$lib/remote.svelte';
   import { t } from '$lib/texts';
-  import { MANUAL_NAME } from '$lib/tv-list';
   import Icon from './Icon.svelte';
   import KeyboardSheet from './KeyboardSheet.svelte';
-  import ManualSheet from './ManualSheet.svelte';
   import MediaBrowser from './MediaBrowser.svelte';
   import MessageSheet from './MessageSheet.svelte';
   import NowPlaying from './NowPlaying.svelte';
@@ -14,13 +14,14 @@
   import QueueView from './QueueView.svelte';
   import RemotePad from './RemotePad.svelte';
   import ScreenView from './ScreenView.svelte';
+  import Settings from './Settings.svelte';
   import StatusCard from './StatusCard.svelte';
   import TvPicker from './TvPicker.svelte';
 
-  let sheet = $state<'keyboard' | 'message' | 'manual' | 'off' | null>(null);
+  let sheet = $state<'keyboard' | 'message' | 'off' | null>(null);
   let showScreen = $state(false);
   const connected = $derived(remote.phase === 'connected');
-  const musicTv = $derived(remote.music && remote.selected && remote.selected.id !== MANUAL_NAME ? remote.selected.id : null);
+  const musicTv = $derived(remote.music && remote.selected ? remote.selected.id : null);
   type Tab = 'remote' | 'music' | 'queue';
   const labels: Record<Tab, string> = { remote: t.tabRemote, music: t.tabMusic, queue: t.tabQueue };
   const order: Tab[] = ['remote', 'music', 'queue'];
@@ -61,52 +62,56 @@
 
 <svelte:document {onvisibilitychange} />
 
-<main class:wide={tab === 'remote' && connected && showScreen} class:playing={music.visible}>
-  <header>
-    <h1>{t.title}</h1>
-    <TvPicker onmanual={() => (sheet = 'manual')} />
-    {#if musicTv}
-      <div class="tabs" role="group" aria-label={t.tabs}>
-        {#each order as id (id)}
-          {#if id !== 'remote' || !noRemote}
-            <button type="button" aria-pressed={tab === id} onclick={() => (chosen = id)}>
-              {labels[id]}{id === 'queue' && music.player.entries.length ? ` (${music.player.entries.length})` : ''}
-            </button>
-          {/if}
-        {/each}
-      </div>
-    {/if}
-    {#if connected && tab === 'remote'}
-      <div class="bar">
-        <span class="status">{t.status.connected}</span>
-        <button type="button" class="leave" onclick={() => remote.disconnect()}>{t.disconnect}</button>
-        <button type="button" class="off" onclick={() => (sheet = 'off')}><Icon name="power" size={20} />{t.turnOff}</button>
-      </div>
-    {/if}
-  </header>
+{#if page.state.settings}
+  <Settings onclose={() => history.back()} />
+{:else}
+  <main class:wide={tab === 'remote' && connected && showScreen} class:playing={music.visible}>
+    <header>
+      <h1>{t.title}</h1>
+      <TvPicker onsettings={() => pushState('', { settings: true })} />
+      {#if musicTv}
+        <div class="tabs" role="group" aria-label={t.tabs}>
+          {#each order as id (id)}
+            {#if id !== 'remote' || !noRemote}
+              <button type="button" aria-pressed={tab === id} onclick={() => (chosen = id)}>
+                {labels[id]}{id === 'queue' && music.player.entries.length ? ` (${music.player.entries.length})` : ''}
+              </button>
+            {/if}
+          {/each}
+        </div>
+      {/if}
+      {#if connected && tab === 'remote'}
+        <div class="bar">
+          <span class="status">{t.status.connected}</span>
+          <button type="button" class="leave" onclick={() => remote.disconnect()}>{t.disconnect}</button>
+          <button type="button" class="off" onclick={() => (sheet = 'off')}><Icon name="power" size={20} />{t.turnOff}</button>
+        </div>
+      {/if}
+    </header>
 
-  {#if tab === 'music'}
-    <MediaBrowser />
-  {:else if tab === 'queue'}
-    <QueueView />
-  {:else if connected}
-    {#if showScreen}
-      <div class="screen"><ScreenView /></div>
-    {/if}
-    <div class="controls">
-      <RemotePad />
-      <div class="tools">
-        <button type="button" class="key" aria-pressed={showScreen} onclick={() => (showScreen = !showScreen)}>
-          <Icon name="screen" />{t.screen}
-        </button>
-        <button type="button" class="key" onclick={() => (sheet = 'keyboard')}><Icon name="keyboard" />{t.keyboard}</button>
-        <button type="button" class="key" onclick={() => (sheet = 'message')}><Icon name="message" />{t.message}</button>
+    {#if tab === 'music'}
+      <MediaBrowser />
+    {:else if tab === 'queue'}
+      <QueueView />
+    {:else if connected}
+      {#if showScreen}
+        <div class="screen"><ScreenView /></div>
+      {/if}
+      <div class="controls">
+        <RemotePad />
+        <div class="tools">
+          <button type="button" class="key" aria-pressed={showScreen} onclick={() => (showScreen = !showScreen)}>
+            <Icon name="screen" />{t.screen}
+          </button>
+          <button type="button" class="key" onclick={() => (sheet = 'keyboard')}><Icon name="keyboard" />{t.keyboard}</button>
+          <button type="button" class="key" onclick={() => (sheet = 'message')}><Icon name="message" />{t.message}</button>
+        </div>
       </div>
-    </div>
-  {:else}
-    <StatusCard />
-  {/if}
-</main>
+    {:else}
+      <StatusCard />
+    {/if}
+  </main>
+{/if}
 
 {#if sheet === 'keyboard' && connected}
   <KeyboardSheet onclose={close} />
@@ -114,19 +119,18 @@
   <MessageSheet onclose={close} />
 {:else if sheet === 'off' && connected}
   <PowerOffSheet onclose={close} />
-{:else if sheet === 'manual'}
-  <ManualSheet onclose={close} />
 {/if}
 
-{#if musicTv}<NowPlaying />{/if}
+{#if musicTv && !page.state.settings}<NowPlaying />{/if}
 
-<div class="notice" class:raised={music.visible} role="status">
+<div class="notice" class:raised={music.visible && !page.state.settings} role="status">
   {#if remote.notice}<p>{remote.notice}</p>{/if}
 </div>
 
 <style>
   main {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 0.75rem;
     inline-size: min(100%, 27rem);
@@ -170,6 +174,8 @@
 
   header {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
     gap: 0.5rem;
   }
 
