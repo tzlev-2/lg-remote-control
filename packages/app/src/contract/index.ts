@@ -1,0 +1,26 @@
+export interface PublicTv {
+  name: string;
+  label?: string;
+  ip: string;
+  'mac-address'?: string;
+  wol_broadcast?: string;
+  dlnaOnly?: boolean;
+}
+
+export type PlayStage = 'idle' | 'checking' | 'waking' | 'finding' | 'starting' | 'done' | 'failed' | 'cancelled';
+export type PlayFailure = 'cannotWake' | 'noWake' | 'noPlayer' | 'refused';
+
+export function isRunning(stage: string): boolean {
+  return stage === 'checking' || stage === 'waking' || stage === 'finding' || stage === 'starting';
+}
+
+export interface PlayerView {
+  stage: PlayStage;
+  failure?: PlayFailure;
+  error?: string;
+  phase: 'idle' | 'starting' | 'playing' | 'paused';
+  current: number | null;
+  position: number;
+  duration?: number;
+  entries: { key: number; title?: string; artist?: string; art?: string; duration?: number }[];
+}

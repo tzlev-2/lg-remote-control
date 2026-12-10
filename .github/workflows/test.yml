@@ -14,6 +14,6 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
-      - run: bun test packages/app-server packages/scenarios packages/wake-on-lan
-      - run: bun run --cwd packages/app-server check
+      - run: bun test packages/app packages/wake-on-lan
+      - run: bun run --cwd packages/app check
       - run: bun run --cwd packages/webos-remote-ui build
