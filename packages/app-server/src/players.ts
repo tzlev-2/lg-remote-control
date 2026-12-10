@@ -2,9 +2,10 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { DlnaError, type Device, type MediaItem, type Player, type Watcher } from 'dlna.js';
 import { initialPlay, isRunning, playOnTv, type PlayState } from 'scenarios';
+import { waitAwake } from 'wake-on-lan';
 import { findDevice, isPlayable, plainId } from './media.ts';
 import type { Tv } from './tvs.ts';
-import { waitAwake, type Power } from './wol.ts';
+import type { Power } from './wol.ts';
 
 const WAKE_TIMEOUT = 60_000;
 const FIND_TIMEOUT = 45_000;
@@ -65,10 +66,10 @@ class Session {
         run: async (effect, signal) => {
           switch (effect) {
             case 'check':
-              return !power || !mac || waitAwake(power, tv.ip, 2000, signal);
+              return !power || !mac || waitAwake(tv.ip, 2000, { signal, isAwake: (ip) => power.isAwake(ip) });
             case 'wake':
               await power!.wake(mac!, tv.wol_broadcast);
-              return waitAwake(power!, tv.ip, WAKE_TIMEOUT, signal);
+              return waitAwake(tv.ip, WAKE_TIMEOUT, { signal, isAwake: (ip) => power!.isAwake(ip) });
             case 'find':
               return !!(device = await this.#find(signal));
             case 'play':

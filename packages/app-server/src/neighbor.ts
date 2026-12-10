@@ -1,19 +1,5 @@
 import { createSocket } from 'node:dgram';
-import { networkInterfaces } from 'node:os';
-
-/** כתובת ה־MAC מתוך הפלט של arp או של ip neigh. */
-export function parseMac(text: string, ip: string): string | undefined {
-  const line = text.split('\n').find((item) => item.split(/[\s()]+/).includes(ip));
-  return /\b([0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/i.exec(line ?? '')?.[0].replaceAll('-', ':').toUpperCase();
-}
-
-interface Network {
-  address: string;
-  netmask: string;
-}
-
-const toNumber = (ip: string) => ip.split('.').reduce((sum, part) => sum * 256 + Number(part), 0);
-const isSameNetwork = (ip: string, { address, netmask }: Network) => (toNumber(ip) & toNumber(netmask)) === (toNumber(address) & toNumber(netmask));
+import { broadcastFor, localNetworks, networkFor, readMac, type Ipv4Network } from 'wake-on-lan';
 
 /** כתובת ה־MAC שהמסך עצמו מפרסם להדלקה מרחוק (DIAL). */
 export function parseWakeup(text: string): string | undefined {
@@ -21,7 +7,7 @@ export function parseWakeup(text: string): string | undefined {
 }
 
 /** שואל את הרשת מי תומך ב־DIAL, ומחכה לתשובה של המסך. */
-function askMac(ip: string, networks: Network[]): Promise<string | undefined> {
+function askMac(ip: string, networks: readonly Ipv4Network[]): Promise<string | undefined> {
   return new Promise((resolve) => {
     const socket = createSocket('udp4');
     const done = (mac?: string) => {
@@ -40,7 +26,7 @@ function askMac(ip: string, networks: Network[]): Promise<string | undefined> {
       const mac = from.address === ip ? parseWakeup(data.toString()) : undefined;
       if (mac) done(mac);
     });
-    const local = networks.find((network) => isSameNetwork(ip, network))?.address;
+    const local = networkFor(ip, networks)?.address;
     socket.bind(0, local, () => {
       try {
         if (local) socket.setMulticastInterface(local);
@@ -54,27 +40,9 @@ function askMac(ip: string, networks: Network[]): Promise<string | undefined> {
   });
 }
 
-async function readMac(ip: string): Promise<string | undefined> {
-  try {
-    const command = process.platform === 'win32' ? ['arp', '-a', ip] : ['ip', 'neigh', 'show', ip];
-    const run = Bun.spawn(command, { stdout: 'pipe', stderr: 'ignore', timeout: 3000, windowsHide: true });
-    return parseMac(await new Response(run.stdout).text(), ip);
-  } catch {
-    // בלי כתובת MAC השלט עובד, ורק ההדלקה מרחוק חסרה.
-  }
-}
-
-/** כתובת השידור של הרשת המקומית שבה נמצאת הכתובת. */
-export function broadcastFor(ip: string, networks: Network[]): string | undefined {
-  const network = networks.find((item) => isSameNetwork(ip, item));
-  if (!network) return;
-  const last = (toNumber(ip) | ~toNumber(network.netmask)) >>> 0;
-  return [24, 16, 8, 0].map((shift) => (last >>> shift) & 255).join('.');
-}
-
 /** מה שצריך כדי להדליק מרחוק מכשיר שמחובר עכשיו. */
 export async function findNeighbor(ip: string): Promise<{ 'mac-address'?: string; wol_broadcast?: string }> {
-  const networks = Object.values(networkInterfaces()).flatMap((list) => (list ?? []).filter((item) => item.family === 'IPv4' && !item.internal));
+  const networks = localNetworks();
   const mac = (await askMac(ip, networks)) ?? (await readMac(ip));
   return { 'mac-address': mac, wol_broadcast: broadcastFor(ip, networks) };
 }

@@ -3,6 +3,11 @@ import type { WebOSMessage } from './types';
 
 /** החלק הטהור של הפרוטוקול: בניית הודעות ופענוחן, בלי חיבור. */
 
+/** Checks the WebSocket protocol and port used by webOS. */
+export function isWebosUrl(url: URL): boolean {
+    return /^wss?:$/.test(url.protocol) && /^(3000|3001)$/.test(url.port);
+}
+
 export function buildRegister(key?: string): WebOSMessage {
     return { type: 'register', payload: { ...REGISTRATION_PAYLOAD, pairingType: 'PROMPT', 'client-key': key } };
 }
