@@ -1,0 +1,17 @@
+import type { UpgradeWebSocket } from 'hono/ws';
+
+interface TvSocketEvents {
+  open(): void;
+  message(data: unknown): void;
+  close(): void;
+  error(): void;
+}
+
+export type ConnectTv = (target: URL, events: TvSocketEvents) => Pick<WebSocket, 'readyState' | 'send' | 'close'>;
+
+export interface Runtime {
+  upgradeWebSocket: UpgradeWebSocket;
+  readStaticFile(path: string): Promise<Response | null>;
+  connectTv: ConnectTv;
+  fetchImage(url: URL, init: RequestInit): Promise<Response>;
+}

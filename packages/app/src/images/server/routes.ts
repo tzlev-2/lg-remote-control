@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
+import type { Runtime } from '../../runtime/ports.ts';
 
 import { imageContentType } from '../core/image-type.ts';
 
 /** תמונות ממכשירים ברשת: צילום מסך ועטיפות. רק ממכשירים מוכרים, ורק תמונות. */
-export function images(isKnown: (host: string) => boolean) {
+export function images(fetchImage: Runtime['fetchImage'], isKnown: (host: string) => boolean) {
   return new Hono().get('/proxy', async (c) => {
     let url: URL;
     try {
@@ -13,8 +14,7 @@ export function images(isKnown: (host: string) => boolean) {
     }
     if (!/^https?:$/.test(url.protocol) || !isKnown(url.hostname)) return c.text('המכשיר לא מוכר', 403);
     try {
-      // למסכים יש תעודה עצמית.
-      const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000), tls: { rejectUnauthorized: false } });
+      const response = await fetchImage(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
       if (!response.ok) return c.text('לא התקבלה תמונה', 500);
       const body = await response.arrayBuffer();
       const type = imageContentType(response.headers.get('content-type'), new Uint8Array(body));

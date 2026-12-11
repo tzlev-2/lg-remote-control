@@ -4,9 +4,25 @@
 
 הקוד מחולק לפי תחומי אחריות תחת `src/`. תרחיש ההדלקה והניגון נמצא ב־`playback`, והחוזה המשותף עם השלט מיוצא דרך `app/contract`.
 
+### Bun
+
+משורש הריפו:
+
 ```bash
 bun run --cwd packages/app start
 ```
+
+### Node.js 24 ומעלה
+
+מתקינים את תלויות ה־workspace עם Bun, בונים את הכניסה ל־Node ומריצים את התוצר עם Node. הנתיב `packages/app/dist` שומר על ברירות המחדל של נתיבי הקונפיגורציה ביחס לשורש הריפו.
+
+```bash
+bun install --frozen-lockfile --linker hoisted
+bun build packages/app/src/main.node.ts --target=node --conditions=bun --outfile=packages/app/dist/main.node.mjs
+node packages/app/dist/main.node.mjs
+```
+
+הדגל `--conditions=bun` מאפשר לבונה להשתמש בקוד המקור של התלות המוצמדת ב־`dlna.js`, כי עותק ה־Git מגיע בלי `dist`. התוצר מיועד ל־Node. לשתי הכניסות אותם משתני סביבה.
 
 | משתנה | ברירת מחדל | |
 |---|---|---|
@@ -49,7 +65,7 @@ bun test packages/app packages/wake-on-lan
 bun run --cwd packages/app lint:deps
 ```
 
-בדיקות הטוהר סורקות את הליבות ואת `app/contract`. ‏`lint:deps` בודק שהייבואים נשארים בגבולות התחומים. התקנה עם `--linker hoisted` מאפשרת ל־dependency-cruiser לטעון את קומפיילר TypeScript של ה־workspace.
+בדיקות הטוהר סורקות את הליבות ואת `app/contract`. ‏`runtime-boundary.test.ts` ו־`lint:deps` אוכפים את גבול סביבת הריצה. הקוד הייעודי ל־Bun נמצא ב־`src/main.bun.ts` וב־`src/runtime/bun.ts`, והקוד הייעודי ל־Node נמצא ב־`src/main.node.ts` וב־`src/runtime/node.ts`. השרת המשותף מקבל את הממשק `Runtime` מ־`src/runtime/ports.ts`. ‏`lint:deps` בודק גם את גבולות התחומים. התקנה עם `--linker hoisted` מאפשרת ל־dependency-cruiser לטעון את קומפיילר TypeScript של ה־workspace.
 
 ## תלות ב־dlna.js
 

@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import { DlnaError, isPlayable, type Device, type MediaItem, type Player, type Watcher } from 'dlna.js';
 import { waitAwake } from 'wake-on-lan';
 import type { Power } from '../../power/index.ts';
@@ -94,7 +95,7 @@ class Session {
       if (device && (await device.status({ signal }).then(() => true, () => false))) return device;
       if (Date.now() >= end) return undefined;
       if (round % 5 === 0) void this.watcher.search().catch(() => {});
-      await Bun.sleep(1000);
+      await setTimeout(1000);
     }
   }
 

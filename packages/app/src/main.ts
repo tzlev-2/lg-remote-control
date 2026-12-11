@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { join, normalize, resolve, sep } from 'node:path';
 import { watch, type Watcher } from 'dlna.js';
 import { Hono } from 'hono';
@@ -13,7 +14,8 @@ import { wol } from './power/server/routes.ts';
 import { presetLoader } from './presets/io/store.ts';
 import { presets } from './presets/server/routes.ts';
 import { createRelay } from './remote/io/relay.ts';
-import { remoteRoutes, websocket } from './remote/server/routes.ts';
+import { remoteRoutes } from './remote/server/routes.ts';
+import type { Runtime } from './runtime/ports.ts';
 import { findNeighbor, isPrivateIp, openTvs, tvId, tvTargets, type FindNeighbor, type Tv, type TvStore } from './tvs/index.ts';
 import { listTvs } from './tvs/server/list.ts';
 import { settings } from './tvs/server/settings.ts';
@@ -33,7 +35,7 @@ export interface Parts {
 }
 
 /** מחבר את המודולים הפעילים. כל מודול עובד גם כשהאחרים כבויים. */
-export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor }: Parts) {
+export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor }: Parts, runtime: Runtime) {
   const app = new Hono();
   const targets = () => tvTargets(tvs.all(), watcher?.devices.values() ?? []);
   const idOf = (tv: Tv) => tvId(tvs.all(), tv);
@@ -42,7 +44,7 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
     : null;
   const others = () => watcher ? targets().filter((item) => item.dlnaOnly) : [];
   const relay = config.modules.has('webos')
-    ? createRelay<Tv>({
+    ? createRelay<Tv>(runtime.connectTv, {
         isKnown: (ip) => tvs.all().some((tv) => tv.ip === ip),
         keyFor: (ip) => tvs.all().find((tv) => tv.ip === ip)?.['client-key'],
         saveKey: (ip, key) => tvs.saveKey(ip, key),
@@ -61,14 +63,14 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
 
   app.route('/', listTvs(tvs, others, !!watcher, !!relay));
   app.route('/', settings(tvs, neighbor));
-  if (relay) app.route('/', remoteRoutes(relay));
+  if (relay) app.route('/', remoteRoutes(relay, runtime.upgradeWebSocket));
   if (power) app.route('/', wol(power, isPrivateIp));
   if (watcher && players) {
     app.route('/', media(watcher));
     app.route('/', playerRoutes(players));
     if (config.modules.has('presets')) app.route('/', presets(presetLoader(config.presetsFile), players, targets, idOf));
   }
-  app.route('/', images((host) =>
+  app.route('/', images(runtime.fetchImage, (host) =>
     tvs.all().some((tv) => tv.ip === host) || !!relay?.isOpen(host) || [...(watcher?.devices.values() ?? [])].some((device) => device.address === host)
   ));
   app.all('/api/*', (c) => c.json({ error: 'לא נמצא' }, 404));
@@ -84,17 +86,18 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
         return c.notFound();
       }
       if (path !== config.uiDir && !path.startsWith(config.uiDir + sep)) return c.notFound();
-      const file = Bun.file(/[/\\]$/.test(path) || path === config.uiDir ? join(path, 'index.html') : path);
-      if (!(await file.exists())) return c.notFound();
+      const response = await runtime.readStaticFile(/[/\\]$/.test(path) || path === config.uiDir ? join(path, 'index.html') : path);
+      if (!response) return c.notFound();
       const lasting = c.req.path.includes('/immutable/');
-      return new Response(file, { headers: { 'cache-control': lasting ? 'public, max-age=31536000, immutable' : 'no-cache' } });
+      response.headers.set('cache-control', lasting ? 'public, max-age=31536000, immutable' : 'no-cache');
+      return response;
     });
   }
   return app;
 }
 
-async function start() {
-  const config = readConfig(process.env, resolve(import.meta.dir, '../../..'));
+export async function start(runtime: Runtime) {
+  const config = readConfig(process.env, fileURLToPath(new URL('../../../', import.meta.url)));
   const tvs = await openTvs(config.tvsFile);
 
   const watcher = config.modules.has('dlna')
@@ -110,13 +113,10 @@ async function start() {
       })
     : null;
 
-  const app = createApp({ config, tvs, watcher, power: config.modules.has('wol') ? { wake, isAwake } : null });
+  const app = createApp({ config, tvs, watcher, power: config.modules.has('wol') ? { wake, isAwake } : null }, runtime);
 
   process.on('unhandledRejection', (error) => console.error('שגיאה לא צפויה', error));
 
-  // הדלקת מסך יכולה לקחת יותר מהמגבלה הרגילה של Bun לבקשה.
   console.log(`השרת פועל בפורט ${config.port}. מודולים: ${[...config.modules].join(', ')}`);
-  return { port: config.port, fetch: app.fetch, websocket, idleTimeout: 120 };
+  return { port: config.port, app };
 }
-
-export default import.meta.main ? await start() : undefined;

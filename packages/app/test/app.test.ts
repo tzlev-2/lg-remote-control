@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { addKey, takeKey } from 'lg-webos-remote';
 import { fakeNetwork, settle } from './fake.ts';
 import { createApp, readConfig } from '../src/main.ts';
+import { createBunRuntime } from '../src/runtime/bun.ts';
 import { images } from '../src/images/server/routes.ts';
 import { parseWakeup } from '../src/tvs/core/dial.ts';
 import { openTvs } from '../src/tvs/io/store.ts';
@@ -25,7 +26,7 @@ async function setup({ on = true, listed = true, modules, maker }: { on?: boolea
   const watcher = config.modules.has('dlna') ? await net.dlna.watch() : null;
   await settle();
   const tvs = await openTvs(tvsFile);
-  const app = createApp({ config, tvs, watcher, power: config.modules.has('wol') ? power : null, neighbor: async () => ({ 'mac-address': 'AA:BB:CC:00:00:99', wol_broadcast: '10.0.0.255' }) });
+  const app = createApp({ config, tvs, watcher, power: config.modules.has('wol') ? power : null, neighbor: async () => ({ 'mac-address': 'AA:BB:CC:00:00:99', wol_broadcast: '10.0.0.255' }) }, createBunRuntime());
   const post = (path: string, body: object, headers = {}) => app.request(path, { method: 'POST', body: JSON.stringify(body), headers });
   const get = async (path: string) => (await app.request(path)).json() as any;
   return { app, net, power, tvs, tvsFile, post, get };
@@ -92,7 +93,7 @@ test('פריסט עם MAC מספרי מחזיר 404 כשאין מסכים', asyn
   const config = readConfig({ MODULES: 'dlna,presets', PRESETS_FILE: presetsFile }, dir);
   const tvs = await openTvs(tvsFile);
   const watcher = { devices: new Map(), search: async () => {}, close: async () => {} };
-  const app = createApp({ config, tvs, watcher, power: null });
+  const app = createApp({ config, tvs, watcher, power: null }, createBunRuntime());
 
   const response = await app.request('/api/play-preset/p');
   expect(response.status).toBe(404);
@@ -161,7 +162,7 @@ test('צילום מסך בלי סוג קובץ מוצג, ותוכן אחר נח�
       }
     }
   });
-  const app = images((host) => host === '127.0.0.1');
+  const app = images(createBunRuntime().fetchImage, (host) => host === '127.0.0.1');
   const load = (path: string) => app.request(`/proxy?url=${encodeURIComponent(`http://127.0.0.1:${tv.port}${path}`)}`);
   const picture = await load('/a.jpg');
   expect(picture.headers.get('content-type')).toBe('image/jpeg');

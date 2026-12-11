@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import { Hono } from 'hono';
 import { waitAwake } from 'wake-on-lan';
 import { parseWake } from '../core/wake.ts';
@@ -14,7 +15,7 @@ export function wol(power: Power, isPrivateIp: (ip: string) => boolean) {
       } catch (error) {
         return c.json({ status: 'error', message: `פקודת ההדלקה לא נשלחה: ${error}` }, 500);
       }
-      await Bun.sleep(request.delay);
+      await setTimeout(request.delay);
     }
     const awake = await waitAwake(request.ip, request.timeout, { isAwake: (ip) => power.isAwake(ip) });
     return c.json({ status: awake ? 'awake' : 'offline' });
