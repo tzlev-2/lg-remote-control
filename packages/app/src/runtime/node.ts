@@ -49,7 +49,16 @@ export function createNodeRuntime() {
       app.route('/', routes);
       const server = serve({
         port,
-        fetch: app.fetch
+        async fetch(request, env) {
+          const response = await app.fetch(request, env);
+          const body = response.body;
+          // Sending the stream avoids the scriptc 0.5.2 shim's byte-body end() overload.
+          return body === null ? response : new Response(body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers,
+          });
+        }
       });
       // Waking a screen can outlast the default request timeout of a server adapter.
       server.setTimeout(120_000);
