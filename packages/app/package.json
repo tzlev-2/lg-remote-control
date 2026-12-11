@@ -5,19 +5,24 @@
   "type": "module",
   "exports": { "./contract": "./src/contract/index.ts" },
   "scripts": {
-    "start": "bun src/main.ts",
+    "start": "bun src/main.bun.ts",
     "check": "tsc -p tsconfig.json",
     "lint:deps": "depcruise --config .dependency-cruiser.mjs src",
     "test": "bun test"
   },
   "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@hono/node-ws": "^1.3.2",
     "dlna.js": "github:MusiCode1/DLNA.js#d8cde3c913e9e0fc9964f59e05413218e67fa466",
     "hono": "^4.7.11",
     "lg-webos-remote": "workspace:*",
-    "wake-on-lan": "workspace:*"
+    "undici": "^7.30.5",
+    "wake-on-lan": "workspace:*",
+    "ws": "^8.18.3"
   },
   "devDependencies": {
     "@types/bun": "^1.2.14",
+    "@types/ws": "^8.18.1",
     "dependency-cruiser": "^16.10.4",
     "typescript": "^5.8.3"
   }
