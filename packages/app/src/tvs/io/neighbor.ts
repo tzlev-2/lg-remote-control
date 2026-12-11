@@ -13,11 +13,12 @@ function dialUdp(address: string | undefined, stop: AbortController, matched: (t
     open({ onMessage }) {
       return new Promise((resolve, reject) => {
         const socket = createSocket('udp4');
-        const fail = (error: Error) => {
+        let bound = false;
+        socket.once('error', (err) => {
+          if (bound) return;
           socket.close();
-          reject(error);
-        };
-        socket.once('error', fail);
+          reject(err);
+        });
         socket.on('message', (data) => {
           const text = data.toString();
           if (stop.signal.aborted || !matched(text)) return;
@@ -25,7 +26,7 @@ function dialUdp(address: string | undefined, stop: AbortController, matched: (t
           stop.abort();
         });
         socket.bind(0, address, () => {
-          socket.off('error', fail);
+          bound = true;
           socket.on('error', () => stop.abort());
           resolve({
             async send(text) {
@@ -56,9 +57,8 @@ export const findNeighbor: FindNeighbor = async (ip) => {
   });
   const dlna = createDlna({ ...nodePorts, udp });
   const timer = setTimeout(() => stop.abort(), TIMEOUT);
-  const responses = await dlna.search(DIAL_TARGET, { timeout: TIMEOUT, signal: stop.signal })
-    .catch(() => [])
-    .finally(() => clearTimeout(timer));
+  const responses = await dlna.search(DIAL_TARGET, { timeout: TIMEOUT, signal: stop.signal }).catch(() => []);
+  clearTimeout(timer);
   const mac = legacyMac ?? findWakeup(ip, responses) ?? (await readMac(ip));
   return { 'mac-address': mac, wol_broadcast: broadcastFor(ip, networks) };
 };

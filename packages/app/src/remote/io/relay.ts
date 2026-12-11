@@ -1,4 +1,4 @@
-import { addKey, takeKey } from 'lg-webos-remote';
+import { addKey, takeKey } from 'lg-webos-remote/core';
 import type { ConnectTv } from '../../runtime/ports.ts';
 import { keyEffect } from '../core/registration.ts';
 import type { RelayClient, RelayTvs } from '../ports.ts';

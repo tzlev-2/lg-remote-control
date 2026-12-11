@@ -3,8 +3,10 @@ import type { Runtime } from './ports.ts';
 
 export function createBunRuntime() {
   const { upgradeWebSocket, websocket } = createBunWebSocket();
+  const collator = new Intl.Collator('he', { numeric: true });
   const runtime: Runtime = {
     upgradeWebSocket,
+    compareMediaNames: (left, right) => collator.compare(left, right),
     async readStaticFile(path) {
       const file = Bun.file(path);
       return (await file.exists()) ? new Response(file) : null;

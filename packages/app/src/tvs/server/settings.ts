@@ -15,7 +15,15 @@ export function settings(tvs: TvStore, neighbor: FindNeighbor) {
       if (name !== undefined && !readName(name)) return c.json({ error: 'השם אינו תקין.' }, 400);
       if (tvs.all().some((tv) => tv.ip === ip)) return c.json({ error: 'המסך כבר ברשימה.' }, 409);
       const found = await neighbor(ip);
-      await tvs.add({ name: readName(name) ?? ip, ip, ...found, ...(mac && { 'mac-address': mac }) });
+      await tvs.add({
+        name: readName(name) ?? ip,
+        label: undefined,
+        ip,
+        'mac-address': mac ?? found['mac-address'],
+        wol_broadcast: found.wol_broadcast,
+        'client-key': undefined,
+        udn: undefined
+      });
       return c.json({ id: tvs.all().find((tv) => tv.ip === ip)?.name });
     })
     .patch('/api/tvs/:id', async (c) => {

@@ -1,19 +1,20 @@
 import { readFile } from 'node:fs/promises';
 import { serve } from '@hono/node-server';
-import { createNodeWebSocket } from '@hono/node-ws';
 import { Hono } from 'hono';
 import { getMimeType } from 'hono/utils/mime';
-import { Agent } from 'undici';
-import WebSocket from 'ws';
+import { Agent, fetch as fetchWithDispatcher } from 'undici';
+import { compareMediaNames } from '../media/index.ts';
+import { connectTv, createWebSocketAdapter } from './io/websocket-node.ts';
 import type { Runtime } from './ports.ts';
 
 export function createNodeRuntime() {
   const app = new Hono();
-  const { upgradeWebSocket, injectWebSocket } = createNodeWebSocket({ app });
+  const { upgradeWebSocket, attach } = createWebSocketAdapter();
   // Screens can use self-signed certificates. Keep this policy scoped to image requests.
   const dispatcher = new Agent({ connect: { rejectUnauthorized: false } });
   const runtime: Runtime = {
     upgradeWebSocket,
+    compareMediaNames,
     async readStaticFile(path) {
       try {
         const file = await readFile(path);
@@ -29,17 +30,16 @@ export function createNodeRuntime() {
         throw error;
       }
     },
-    connectTv(target, events) {
-      const socket = new WebSocket(target, { rejectUnauthorized: false });
-      socket.onopen = events.open;
-      socket.onmessage = ({ data }) => events.message(data);
-      socket.onclose = events.close;
-      socket.onerror = events.error;
-      return socket;
-    },
-    fetchImage(url, init) {
-      const options = { ...init, dispatcher };
-      return fetch(url, options);
+    connectTv,
+    async fetchImage(url, init) {
+      const response = await fetchWithDispatcher(url, {
+        dispatcher,
+        redirect: init.redirect,
+        signal: init.signal
+      });
+      const { status, statusText } = response;
+      const body = status === 204 || status === 205 || status === 304 ? null : await response.arrayBuffer();
+      return new Response(body, { status, statusText, headers: Array.from(response.headers) });
     }
   };
 
@@ -49,12 +49,23 @@ export function createNodeRuntime() {
       app.route('/', routes);
       const server = serve({
         port,
-        fetch: app.fetch,
-        serverOptions: { requestTimeout: 120_000 }
+        async fetch(request, env) {
+          const response = await app.fetch(request, env);
+          const body = response.body;
+          // Sending the stream avoids the scriptc 0.5.2 shim's byte-body end() overload.
+          return body === null ? response : new Response(body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers,
+          });
+        }
       });
       // Waking a screen can outlast the default request timeout of a server adapter.
       server.setTimeout(120_000);
-      injectWebSocket(server);
+      if ('requestTimeout' in server) {
+        server.requestTimeout = 120_000;
+        attach(server, app);
+      }
     }
   };
 }

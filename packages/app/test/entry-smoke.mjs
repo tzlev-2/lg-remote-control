@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { createServer as createHttpsServer } from 'node:https';
+import { createServer } from 'node:net';
+import { networkInterfaces, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import WebSocket, { WebSocketServer } from 'ws';
+
+const [command, ...args] = process.argv.slice(2);
+assert(command, 'Pass the app command and its arguments to the smoke test.');
+const uiDir = fileURLToPath(new URL('../../webos-remote-ui/build/', import.meta.url));
+const asset = (await readdir(uiDir, { recursive: true })).find((path) => path.includes('/immutable/') && path.endsWith('.js'));
+assert(asset, 'Build the UI before running the smoke test.');
+
+async function listen(server, port = 0, host = '127.0.0.1') {
+  const ready = once(server, 'listening');
+  server.listen(port, host);
+  await ready;
+  return server.address().port;
+}
+
+async function close(server) {
+  if (!server?.listening) return;
+  await new Promise((resolve) => server.close(resolve));
+}
+
+async function waitForApp(base, app) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (app.exitCode !== null || app.signalCode !== null) throw new Error('The app exited during startup.');
+    try {
+      return await fetch(`${base}/api/tvs`, { signal: AbortSignal.timeout(250) });
+    } catch {
+      await delay(50);
+    }
+  }
+  throw new Error('The app did not start in time.');
+}
+
+const dir = await mkdtemp(join(tmpdir(), 'lg-remote-entry-'));
+const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII=', 'base64');
+const tvsFile = join(dir, 'tvs.json');
+let app;
+let exited;
+let imageServer;
+let tvHttps;
+let tvServer;
+try {
+  await writeFile(tvsFile, JSON.stringify([{ name: 'Test display', ip: '127.0.0.1' }]));
+  const key = join(dir, 'key.pem');
+  const cert = join(dir, 'cert.pem');
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=localhost', '-keyout', key, '-out', cert], { stdio: 'ignore' });
+  const credentials = { key: await readFile(key), cert: await readFile(cert) };
+  imageServer = createHttpsServer(credentials, (_request, response) => {
+    response.writeHead(200, { 'content-type': 'image/png' });
+    response.end(image);
+  });
+  const imagePort = await listen(imageServer);
+  tvHttps = createHttpsServer(credentials);
+  tvServer = new WebSocketServer({ server: tvHttps });
+  tvServer.on('connection', (tv, request) => {
+    assert.equal(request.url, '/control?test=1');
+    tv.on('error', () => tv.terminate());
+    tv.on('message', (message) => {
+      // Split the reply and interleave a control frame as an independent peer.
+      tv.send('{"echo":', { fin: false });
+      tv.ping('tv');
+      tv.send(message.toString(), { fin: false });
+      tv.send('}');
+    });
+  });
+  // The app accepts WebOS targets only on ports 3000 and 3001.
+  const tvAddress = Object.values(networkInterfaces()).flat().find((address) =>
+    address.family === 'IPv4' && /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(address.address)
+  )?.address;
+  assert(tvAddress, 'The WebOS smoke fixture requires an existing private IPv4 interface.');
+  await listen(tvHttps, 3001, tvAddress);
+  const reservation = createServer();
+  const port = await listen(reservation);
+  await close(reservation);
+  app = spawn(command, args, {
+    stdio: 'inherit',
+    env: { ...process.env, PORT: String(port), MODULES: 'ui,webos', TVS_FILE: tvsFile, UI_DIR: uiDir }
+  });
+  exited = once(app, 'exit');
+  // Surface spawn errors here even if startup is still retrying its HTTP probe.
+  void exited.catch(() => {});
+  const base = `http://127.0.0.1:${port}`;
+  const tvs = await waitForApp(base, app);
+  assert.equal(tvs.status, 200);
+  assert.match(await tvs.text(), /Test display/);
+  const request = (path) => fetch(base + path, { signal: AbortSignal.timeout(12_000) });
+
+  const index = await request('/');
+  assert.equal(index.status, 200);
+  assert.match(index.headers.get('content-type'), /^text\/html\b/);
+  await index.arrayBuffer();
+  const manifest = await request('/manifest.webmanifest');
+  assert.equal(manifest.status, 200);
+  assert.match(manifest.headers.get('content-type'), /^application\/manifest\+json\b/);
+  assert.deepEqual(await manifest.json(), JSON.parse(await readFile(join(uiDir, 'manifest.webmanifest'), 'utf8')));
+  const js = await request(`/${asset}`);
+  assert.equal(js.status, 200);
+  assert.equal(js.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  await js.arrayBuffer();
+  const missing = await request('/__entry-smoke-missing__.js');
+  assert.equal(missing.status, 404);
+  await missing.arrayBuffer();
+
+  const proxied = await request(`/proxy?url=${encodeURIComponent(`https://127.0.0.1:${imagePort}/image`)}`);
+  assert.equal(proxied.status, 200);
+  assert.equal(proxied.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await proxied.arrayBuffer()), image);
+
+  const target = encodeURIComponent(`wss://${tvAddress}:3001/control?test=1`);
+  const browser = new WebSocket(`ws://127.0.0.1:${port}/ws?targetUrl=${target}`, { handshakeTimeout: 5000 });
+  let stage = 'waiting for the WSS client to connect';
+  try {
+    try {
+      const connected = await once(browser, 'message', { signal: AbortSignal.timeout(5000) });
+      assert.deepEqual(JSON.parse(connected[0].toString()), { type: 'proxy_connected' });
+      stage = 'waiting for the relayed WSS reply';
+      const reply = once(browser, 'message', { signal: AbortSignal.timeout(5000) });
+      browser.send('{"type":"probe",', { fin: false });
+      browser.send('"value":"hello"}');
+      assert.deepEqual(JSON.parse((await reply)[0].toString()), { echo: { type: 'probe', value: 'hello' } });
+      stage = 'waiting for the browser-side pong';
+      const pong = once(browser, 'pong', { signal: AbortSignal.timeout(5000) });
+      browser.ping('browser');
+      assert.equal((await pong)[0].toString(), 'browser');
+      stage = 'waiting for the clean close handshake';
+      const closed = once(browser, 'close', { signal: AbortSignal.timeout(5000) });
+      browser.close(1000, 'done');
+      const [code, reason] = await closed;
+      assert.equal(code, 1000);
+      assert.equal(reason.toString(), 'done');
+    } catch (error) {
+      throw new Error(stage, { cause: error });
+    }
+  } finally {
+    browser.terminate();
+  }
+
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/ws?targetUrl=invalid`, { handshakeTimeout: 5000 });
+  try {
+    const [code, reason] = await once(socket, 'close', { signal: AbortSignal.timeout(5000) });
+    assert.equal(code, 1008);
+    assert.equal(reason.toString(), 'target not allowed');
+  } finally {
+    socket.terminate();
+  }
+  console.log('Entry smoke passed: TV list, UI, manifest, immutable JS, missing asset, self-signed HTTPS image, WSS relay round trip, ping/pong, and WebSocket closes 1000/1008.');
+} finally {
+  try {
+    if (app && app.exitCode === null && app.signalCode === null) app.kill();
+    if (exited) await exited;
+  } finally {
+    if (tvServer) {
+      for (const tv of tvServer.clients) tv.terminate();
+      tvServer.close();
+    }
+    imageServer?.closeAllConnections();
+    await Promise.all([close(imageServer), close(tvHttps)]);
+    await rm(dir, { recursive: true, force: true });
+  }
+}

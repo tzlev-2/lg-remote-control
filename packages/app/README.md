@@ -63,10 +63,11 @@ node packages/app/dist/main.node.mjs
 bun install --frozen-lockfile --linker hoisted
 bun test packages/app packages/wake-on-lan
 bun run --cwd packages/app lint:deps
+bun run --cwd packages/app check:scriptc
 ```
 
 בדיקות הטוהר סורקות את הליבות ואת `app/contract`. ‏`runtime-boundary.test.ts` ו־`lint:deps` אוכפים את גבול סביבת הריצה. הקוד הייעודי ל־Bun נמצא ב־`src/main.bun.ts` וב־`src/runtime/bun.ts`, והקוד הייעודי ל־Node נמצא ב־`src/main.node.ts` וב־`src/runtime/node.ts`. השרת המשותף מקבל את הממשק `Runtime` מ־`src/runtime/ports.ts`. ‏`lint:deps` בודק גם את גבולות התחומים. התקנה עם `--linker hoisted` מאפשרת ל־dependency-cruiser לטעון את קומפיילר TypeScript של ה־workspace.
 
 ## תלות ב־dlna.js
 
-התלות מוצמדת זמנית לקומיט `d8cde3c913e9e0fc9964f59e05413218e67fa466` במאגר [MusiCode1/DLNA.js](https://github.com/MusiCode1/DLNA.js). אחרי פרסום `dlna.js@0.4.0` ב־npm ולפני מיזוג השינוי, יש לעדכן את התלות ב־`packages/app/package.json` ל־`^0.4.0`, לחדש את `bun.lock` ולהריץ את בדיקות ה־CI.
+התלות מוצמדת לקומיט של התג [v0.4.0-build.1](https://github.com/MusiCode1/DLNA.js/tree/v0.4.0-build.1), שכולל את `dist` עבור Node ו־scriptc. ההתקנה מ־Git נשארת עד פרסום `dlna.js@0.4.0` ב־npm. לאחר הפרסום אפשר לעדכן את התלות ל־`^0.4.0`, לחדש את `bun.lock` ולהריץ את בדיקות ה־CI.

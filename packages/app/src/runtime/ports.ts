@@ -11,6 +11,7 @@ export type ConnectTv = (target: URL, events: TvSocketEvents) => Pick<WebSocket,
 
 export interface Runtime {
   upgradeWebSocket: UpgradeWebSocket;
+  compareMediaNames(left: string, right: string): number;
   readStaticFile(path: string): Promise<Response | null>;
   connectTv: ConnectTv;
   fetchImage(url: URL, init: RequestInit): Promise<Response>;

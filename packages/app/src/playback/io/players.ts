@@ -117,7 +117,9 @@ export function createPlayers(findTv: (id: string) => Tv | undefined, watcher: W
   async function listPlayable(serverId: string, folder: string): Promise<MediaItem[]> {
     const server = findDevice(serverId);
     if (!server?.isServer) throw new DlnaError('שרת המדיה לא זמין כרגע.');
-    return (await Array.fromAsync(server.browse(folder))).filter(isPlayable);
+    const items: MediaItem[] = [];
+    for await (const item of server.browse(folder)) items.push(item);
+    return items.filter(isPlayable);
   }
 
   function session(id: string): Session | undefined {

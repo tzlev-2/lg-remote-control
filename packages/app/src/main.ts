@@ -66,7 +66,7 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
   if (relay) app.route('/', remoteRoutes(relay, runtime.upgradeWebSocket));
   if (power) app.route('/', wol(power, isPrivateIp));
   if (watcher && players) {
-    app.route('/', media(watcher));
+    app.route('/', media(watcher, runtime.compareMediaNames));
     app.route('/', playerRoutes(players));
     if (config.modules.has('presets')) app.route('/', presets(presetLoader(config.presetsFile), players, targets, idOf));
   }
