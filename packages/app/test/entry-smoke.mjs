@@ -46,6 +46,7 @@ const tvsFile = join(dir, 'tvs.json');
 let app;
 let exited;
 let imageServer;
+let tvHttps;
 let tvServer;
 try {
   await writeFile(tvsFile, JSON.stringify([{ name: 'Test display', ip: '127.0.0.1' }]));
@@ -53,11 +54,14 @@ try {
   const cert = join(dir, 'cert.pem');
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
     '-subj', '/CN=localhost', '-keyout', key, '-out', cert], { stdio: 'ignore' });
-  imageServer = createHttpsServer({ key: await readFile(key), cert: await readFile(cert) }, (_request, response) => {
+  const credentials = { key: await readFile(key), cert: await readFile(cert) };
+  imageServer = createHttpsServer(credentials, (_request, response) => {
     response.writeHead(200, { 'content-type': 'image/png' });
     response.end(image);
   });
-  tvServer = new WebSocketServer({ server: imageServer });
+  const imagePort = await listen(imageServer);
+  tvHttps = createHttpsServer(credentials);
+  tvServer = new WebSocketServer({ server: tvHttps });
   tvServer.on('connection', (tv, request) => {
     assert.equal(request.url, '/control?test=1');
     tv.on('error', () => tv.terminate());
@@ -74,7 +78,7 @@ try {
     address.family === 'IPv4' && /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(address.address)
   )?.address;
   assert(tvAddress, 'The WebOS smoke fixture requires an existing private IPv4 interface.');
-  const imagePort = await listen(imageServer, 3001, tvAddress);
+  await listen(tvHttps, 3001, tvAddress);
   const reservation = createServer();
   const port = await listen(reservation);
   await close(reservation);
@@ -107,7 +111,7 @@ try {
   assert.equal(missing.status, 404);
   await missing.arrayBuffer();
 
-  const proxied = await request(`/proxy?url=${encodeURIComponent(`https://${tvAddress}:${imagePort}/image`)}`);
+  const proxied = await request(`/proxy?url=${encodeURIComponent(`https://127.0.0.1:${imagePort}/image`)}`);
   assert.equal(proxied.status, 200);
   assert.equal(proxied.headers.get('content-type'), 'image/png');
   assert.deepEqual(Buffer.from(await proxied.arrayBuffer()), image);
@@ -160,7 +164,7 @@ try {
       tvServer.close();
     }
     imageServer?.closeAllConnections();
-    await close(imageServer);
+    await Promise.all([close(imageServer), close(tvHttps)]);
     await rm(dir, { recursive: true, force: true });
   }
 }

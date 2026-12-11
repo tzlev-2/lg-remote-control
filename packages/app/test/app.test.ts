@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Device } from 'dlna.js';
-import { addKey, takeKey } from 'lg-webos-remote';
+import { addKey, takeKey } from 'lg-webos-remote/core';
 import { fakeNetwork, NAS, settle } from './fake.ts';
 import { createApp, readConfig } from '../src/main.ts';
 import { createBunRuntime } from '../src/runtime/bun.ts';

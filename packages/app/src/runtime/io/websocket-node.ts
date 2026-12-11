@@ -14,6 +14,13 @@ function acceptFor(key: string): string {
   return websocketAccept(key, (value) => createHash('sha1').update(value).digest('base64'));
 }
 
+// The compiler exposes Event but has no native CloseEvent constructor.
+class SocketCloseEvent extends Event {
+  constructor(readonly code: number, readonly reason: string, readonly wasClean: boolean) {
+    super('close');
+  }
+}
+
 interface UpgradeEnv {
   upgrade(events: WSEvents): void;
 }
@@ -54,7 +61,7 @@ export function createWebSocketAdapter() {
                 const payload = typeof data === 'string' ? data : data.slice().buffer;
                 events.onMessage?.(new MessageEvent('message', { data: payload }), context);
               },
-              close: (code, reason, wasClean) => events.onClose?.(new CloseEvent('close', { code, reason, wasClean }), context),
+              close: (code, reason, wasClean) => events.onClose?.(new SocketCloseEvent(code, reason, wasClean), context),
               error: () => events.onError?.(new Event('error'), context)
             });
             const context = new WSContext({
