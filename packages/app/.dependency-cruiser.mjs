@@ -9,11 +9,26 @@ try {
 
 const src = '^src/';
 const feature = `${src}([a-z0-9-]+)/`;
+const runtimeEntry = `${src}(runtime/(bun|node)|main\\.(bun|node))\\.ts$`;
+const runtimePackage = '^(bun(?::|$)|hono/(bun|cloudflare-workers)(/|$)|@hono/node-server|@hono/node-ws(/|$)|ws(/|$))';
+const resolvedRuntimePackage = '(?:^|/)node_modules/(?:bun(?:/|$)|hono/(?:dist/)?(?:(?:types|cjs)/)?adapter/(?:bun|cloudflare-workers)(?:/|$)|@hono/node-server|@hono/node-ws(?:/|$)|ws(?:/|$))';
 const contract = `${src}contract/`;
 const libraryCore = '^(?!src/).+/(dist|src)/core(?:/|\\.)';
 
 export default {
   forbidden: [
+    {
+      name: 'runtime-packages-stay-in-adapters',
+      severity: 'error',
+      from: { path: src, pathNot: runtimeEntry },
+      to: { path: `${runtimePackage}|${resolvedRuntimePackage}` },
+    },
+    {
+      name: 'runtime-adapters-stay-independent',
+      severity: 'error',
+      from: { path: `${src}runtime/(bun|node)\\.ts$` },
+      to: { path: `${src}runtime/(bun|node)\\.ts$`, pathNot: `${src}runtime/$1\\.ts$` },
+    },
     {
       name: 'core-stays-in-feature',
       severity: 'error',
