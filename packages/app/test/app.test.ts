@@ -82,6 +82,23 @@ test('פריסט מנגן, ובפעם השנייה עוצר', async () => {
   expect((await app.request('/api/play-preset/constructor')).status).toBe(404);
 });
 
+test('פריסט עם MAC מספרי מחזיר 404 כשאין מסכים', async () => {
+  const tvsFile = join(dir, 'empty-tvs.json');
+  const presetsFile = join(dir, 'numeric-mac-presets.json');
+  await Bun.write(tvsFile, '[]');
+  await Bun.write(presetsFile, JSON.stringify({
+    p: { renderer: { macAddress: 123 }, mediaServer: { udn: 'nas', folder: { objectId: '0' } } }
+  }));
+  const config = readConfig({ MODULES: 'dlna,presets', PRESETS_FILE: presetsFile }, dir);
+  const tvs = await openTvs(tvsFile);
+  const watcher = { devices: new Map(), search: async () => {}, close: async () => {} };
+  const app = createApp({ config, tvs, watcher, power: null });
+
+  const response = await app.request('/api/play-preset/p');
+  expect(response.status).toBe(404);
+  expect(await response.json()).toEqual({ error: 'המסך של הפריסט לא נמצא ברשימת המסכים.' });
+});
+
 test('כל מודול עובד לבד', async () => {
   const remote = await setup({ modules: 'webos,wol' });
   expect(await remote.get('/api/tvs')).toMatchObject({ music: false, remote: true });
