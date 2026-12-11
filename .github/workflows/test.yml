@@ -18,3 +18,15 @@ jobs:
       - run: bun run --cwd packages/app check
       - run: bun run --cwd packages/app lint:deps
       - run: bun run --cwd packages/webos-remote-ui build
+  scriptc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile --linker hoisted
+      - run: bun run --cwd packages/app check:scriptc

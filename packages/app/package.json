@@ -7,6 +7,7 @@
   "scripts": {
     "start": "bun src/main.bun.ts",
     "check": "tsc -p tsconfig.json",
+    "check:scriptc": "scriptc coverage src/main.node.ts --fail-on=blockers",
     "lint:deps": "depcruise --config .dependency-cruiser.mjs src",
     "test": "bun test"
   },
@@ -24,6 +25,7 @@
     "@types/bun": "^1.2.14",
     "@types/ws": "^8.18.1",
     "dependency-cruiser": "^16.10.4",
+    "scriptc": "0.5.2",
     "typescript": "^5.8.3"
   }
 }

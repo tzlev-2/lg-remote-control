@@ -25,6 +25,7 @@
     "@inquirer/prompts": "^7.5.3",
     "inquirer": "^12.6.3"
   },
+  "trustedDependencies": ["scriptc"],
   "patchedDependencies": {
     "pm2-config@0.0.8": "patches/pm2-config@0.0.8.patch"
   },
