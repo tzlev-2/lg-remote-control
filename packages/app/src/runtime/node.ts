@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
+import { Collator } from '@formatjs/intl-collator';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { getMimeType } from 'hono/utils/mime';
@@ -83,10 +84,12 @@ function createWebSocketAdapter() {
 export function createNodeRuntime() {
   const app = new Hono();
   const { upgradeWebSocket, attach } = createWebSocketAdapter();
+  const collator = new Collator('he', { numeric: true });
   // Screens can use self-signed certificates. Keep this policy scoped to image requests.
   const dispatcher = new Agent({ connect: { rejectUnauthorized: false } });
   const runtime: Runtime = {
     upgradeWebSocket,
+    compareMediaNames: (left, right) => collator.compare(left, right),
     async readStaticFile(path) {
       try {
         const file = await readFile(path);

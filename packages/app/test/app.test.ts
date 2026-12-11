@@ -2,12 +2,13 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Device } from 'dlna.js';
 import { addKey, takeKey } from 'lg-webos-remote';
-import { fakeNetwork, settle } from './fake.ts';
+import { fakeNetwork, NAS, settle } from './fake.ts';
 import { createApp, readConfig } from '../src/main.ts';
 import { createBunRuntime } from '../src/runtime/bun.ts';
+import { createNodeRuntime } from '../src/runtime/node.ts';
 import { images } from '../src/images/server/routes.ts';
-import { compareNames } from '../src/media/core/compare-names.ts';
 import { parseWakeup } from '../src/tvs/core/dial.ts';
 import { openTvs } from '../src/tvs/io/store.ts';
 import { parseTvs, publicTv } from '../src/tvs/core/tvs.ts';
@@ -17,9 +18,28 @@ let dir: string;
 beforeAll(async () => void (dir = await mkdtemp(join(tmpdir(), 'app-'))));
 afterAll(() => rm(dir, { recursive: true }));
 
-test('media names sort by the numeric value of digit runs', () => {
-  expect(['פרק 10', 'פרק 2', 'פרק 1'].sort(compareNames)).toEqual(['פרק 1', 'פרק 2', 'פרק 10']);
-  expect(compareNames('Episode 002 Part 2', 'Episode 2 Part 10')).toBeLessThan(0);
+test.each([
+  ['Bun', createBunRuntime],
+  ['Node', createNodeRuntime],
+] as const)('%s sorts media names with Hebrew collation and numeric digit runs', async (_name, createRuntime) => {
+  const net = fakeNetwork();
+  const server = await net.dlna.connect(NAS);
+  const names = ['abc', 'פרק 10', 'פרק 2', 'אבג', 'Episode 2 Part 10', 'Episode 002 Part 2'];
+  const devices = new Map(names.map((name, i) => {
+    const id = `uuid:media-${i}`;
+    return [id, new Device({ ...server.info, udn: id, name }, NAS, net.ports)];
+  }));
+  const watcher = { devices, search: async () => {}, close: async () => {} };
+  const config = readConfig({ MODULES: 'dlna' }, dir);
+  const tvs = await openTvs(join(dir, 'media-tvs.json'));
+  const app = createApp({ config, tvs, watcher, power: null }, createRuntime());
+
+  const response = await app.request('/api/media');
+  expect(response.status).toBe(200);
+  const listed = await response.json() as { name: string }[];
+  expect(listed.map(({ name }) => name)).toEqual([
+    'אבג', 'פרק 2', 'פרק 10', 'abc', 'Episode 002 Part 2', 'Episode 2 Part 10',
+  ]);
 });
 
 async function setup({ on = true, listed = true, modules, maker }: { on?: boolean; listed?: boolean; modules?: string; maker?: string } = {}) {

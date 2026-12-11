@@ -1,12 +1,10 @@
 import { Hono } from 'hono';
 import { DlnaError, isPlayable, type MediaItem, type Watcher } from 'dlna.js';
-import { compareNames } from '../core/compare-names.ts';
 import { findDevice } from '../index.ts';
 
-const byName = (a: { name: string }, b: { name: string }) => compareNames(a.name, b.name);
-
 /** עיון בשרתי המדיה. */
-export function media(watcher: Watcher) {
+export function media(watcher: Watcher, compareNames: (left: string, right: string) => number) {
+  const byName = (a: { name: string }, b: { name: string }) => compareNames(a.name, b.name);
   return new Hono()
     .get('/api/media', (c) => c.json([...watcher.devices.values()].filter((device) => device.isServer).map(({ id, name }) => ({ id, name })).sort(byName)))
     .get('/api/media/:id/items', async (c) => {
