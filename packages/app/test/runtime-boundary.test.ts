@@ -1,10 +1,14 @@
 import { expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 
 const sourceDir = resolve(import.meta.dir, '../src');
-const adapters = new Set(['runtime/bun', 'runtime/node', 'main.bun', 'main.node']);
+const adapterEntries = new Map([
+  ['runtime/bun', 'main.bun'],
+  ['runtime/node', 'main.node']
+]);
+const entryPoints = new Set(adapterEntries.values());
 const runtimeModules = /^(?:bun$|bun:|hono\/(?:bun|cloudflare-workers)(?:\/|$)|@hono\/node-server|@hono\/node-ws(?:\/|$)|ws(?:\/|$))/;
 const runtimeMetaFields = new Set(['dir', 'main', 'path']);
 
@@ -17,7 +21,7 @@ function files(directory: string): string[] {
 }
 
 function sourcePath(path: string) {
-  return relative(sourceDir, path).replace(/\.[cm]?[jt]sx?$/, '');
+  return relative(sourceDir, path).split(sep).join('/');
 }
 
 function literalText(node: ts.Node | undefined) {
@@ -35,13 +39,18 @@ function moduleSpecifier(node: ts.Node) {
 }
 
 function isImportMeta(node: ts.Node | undefined) {
+  while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) ||
+    ts.isTypeAssertionExpression(node) || ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node))) {
+    node = node.expression;
+  }
   return node && ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword;
 }
 
-function violations(file: string) {
+function violations(file: string, code: string) {
   const path = sourcePath(file);
-  const adapter = adapters.has(path);
-  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  const stem = path.slice(0, -3);
+  const adapter = path.endsWith('.ts') && (adapterEntries.has(stem) || entryPoints.has(stem));
+  const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
   const found = new Set<string>();
 
   function checkMetaField(field: string | undefined) {
@@ -53,9 +62,9 @@ function violations(file: string) {
     if (specifier) {
       if (!adapter && runtimeModules.test(specifier)) found.add(`import ${specifier}`);
       if (specifier.startsWith('.')) {
-        const target = sourcePath(resolve(dirname(file), specifier));
-        if ((path === 'runtime/bun' && target === 'runtime/node') ||
-          (path === 'runtime/node' && target === 'runtime/bun')) found.add(`import ${specifier}`);
+        const target = sourcePath(resolve(dirname(file), specifier)).replace(/\.[cm]?[jt]sx?$/, '');
+        const entry = adapterEntries.get(target);
+        if (entryPoints.has(target) || (entry && path !== `${entry}.ts`)) found.add(`import ${specifier}`);
       }
     }
 
@@ -81,9 +90,23 @@ function violations(file: string) {
   }
 
   visit(source);
-  return [...found].map((violation) => `${relative(sourceDir, file)}: ${violation}`);
+  return [...found].map((violation) => `${path}: ${violation}`);
 }
 
 test('runtime-specific APIs stay in the entry points and adapters', () => {
-  expect(files(sourceDir).sort().flatMap(violations)).toEqual([]);
+  expect(files(sourceDir).sort().flatMap((file) => violations(file, readFileSync(file, 'utf8')))).toEqual([]);
+});
+
+test('shared code cannot import an adapter or hide import.meta behind parentheses', () => {
+  const code = [
+    "import { createBunRuntime } from './runtime/bun.ts';",
+    "const main = (import.meta as ImportMeta)['main'];",
+    "const dir = (import.meta).dir;"
+  ].join('\n');
+
+  expect(violations(join(sourceDir, 'main.ts'), code)).toEqual([
+    'main.ts: import ./runtime/bun.ts',
+    'main.ts: import.meta.main',
+    'main.ts: import.meta.dir'
+  ]);
 });

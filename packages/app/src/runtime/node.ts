@@ -17,7 +17,10 @@ export function createNodeRuntime() {
     async readStaticFile(path) {
       try {
         const file = await readFile(path);
-        const mime = getMimeType(path) ?? 'application/octet-stream';
+        const asset = path.toLowerCase();
+        const mime = asset.endsWith('.webmanifest')
+          ? 'application/manifest+json'
+          : getMimeType(asset) ?? 'application/octet-stream';
         const contentType = mime === 'application/json' ? 'application/json;charset=utf-8' : mime.replace('; charset=', ';charset=');
         return new Response(new Uint8Array(file), { headers: { 'content-type': contentType, 'content-length': String(file.byteLength) } });
       } catch (error) {

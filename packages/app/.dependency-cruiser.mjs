@@ -24,11 +24,17 @@ export default {
       from: { path: src, pathNot: runtimeEntry },
       to: { path: `${runtimePackage}|${resolvedRuntimePackage}` },
     },
-    {
-      name: 'runtime-adapters-stay-independent',
+    ...['bun', 'node'].map((runtime) => ({
+      name: `only-entry-point-imports-${runtime}-adapter`,
       severity: 'error',
-      from: { path: `${src}runtime/(bun|node)\\.ts$` },
-      to: { path: `${src}runtime/(bun|node)\\.ts$`, pathNot: `${src}runtime/$1\\.ts$` },
+      from: { path: src, pathNot: `${src}main\\.${runtime}\\.ts$` },
+      to: { path: `${src}runtime/${runtime}\\.ts$` },
+    })),
+    {
+      name: 'runtime-entry-points-are-executable-only',
+      severity: 'error',
+      from: { path: src },
+      to: { path: `${src}main\\.(bun|node)\\.ts$` },
     },
     {
       name: 'core-stays-in-feature',
