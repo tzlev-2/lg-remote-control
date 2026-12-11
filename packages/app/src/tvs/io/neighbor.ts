@@ -1,6 +1,6 @@
 import { createSocket } from 'node:dgram';
 import { createDlna, nodePorts, type UdpPort } from 'dlna.js';
-import { buildSearch, SSDP_ADDRESS, SSDP_PORT } from 'dlna.js/core';
+import { SSDP_ADDRESS, SSDP_PORT } from 'dlna.js/core';
 import { broadcastFor, localNetworks, networkFor, readMac } from 'wake-on-lan';
 import { DIAL_TARGET, findWakeup, matchDialDatagram } from '../core/dial.ts';
 import type { FindNeighbor } from '../ports.ts';
@@ -28,9 +28,9 @@ function dialUdp(address: string | undefined, stop: AbortController, matched: (t
           socket.off('error', fail);
           socket.on('error', () => stop.abort());
           resolve({
-            async send() {
+            async send(text) {
               if (address) socket.setMulticastInterface(address);
-              const request = buildSearch(DIAL_TARGET, 1);
+              const request = text.replace(/^MX:[^\r\n]*/im, 'MX: 1');
               for (let i = 0; i < 2; i++) socket.send(request, SSDP_PORT, SSDP_ADDRESS);
             },
             async close() {

@@ -9,6 +9,7 @@ export function findPresetTarget<T extends { tv: { ip: string; 'mac-address'?: s
   targets: T[],
   { macAddress, ipAddress }: NonNullable<Preset['renderer']>
 ): T | undefined {
+  if (!targets.length) return undefined;
   const mac = plainMac(macAddress);
   return targets.find(({ tv }) => mac && plainMac(tv['mac-address']) === mac) ??
     targets.find(({ tv }) => tv.ip === ipAddress);
