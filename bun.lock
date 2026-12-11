@@ -20,7 +20,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@hono/node-server": "^2.1.11",
-        "dlna.js": "github:MusiCode1/DLNA.js#c7174ed1a768b582f80abdc171793e3f1fd6dabb",
+        "dlna.js": "0.4.0",
         "hono": "^4.7.11",
         "lg-webos-remote": "workspace:*",
         "undici": "^7.30.5",
@@ -751,7 +751,7 @@
 
     "dlna-legacy": ["dlna-legacy@workspace:packages/dlna-legacy"],
 
-    "dlna.js": ["dlna.js@github:MusiCode1/DLNA.js#c7174ed", { "bin": { "dlna": "examples/demo/server.mjs" } }, "MusiCode1-DLNA.js-c7174ed", "sha512-VTY5bW/PKO/OGy/3k7AxKS3oVsxrbMTrU+DiEnBXahRsvaF25hJovZc5Vn79NYMb5cep+9/x7A7MTklZxMXwgw=="],
+    "dlna.js": ["dlna.js@0.4.0", "", { "bin": { "dlna": "examples/demo/server.mjs" } }, "sha512-DZPQFamt4MNh9Azv5JzD35Qsz2Xx4ft0sfbqR/M0hOLYg6t3+J/LQhzEoz4/V7a1g3IAoFd8TICBonBkudFvNA=="],
 
     "dom-accessibility-api": ["dom-accessibility-api@0.5.16", "", {}, "sha512-X7BJ2yElsnOJ30pZF4uIIDfBEVgF4XEBxL9Bxhy6dnrm5hkzqmsWHGTiHqRiITNhMyFLyAiWndIJP7Z1NTteDg=="],
 
