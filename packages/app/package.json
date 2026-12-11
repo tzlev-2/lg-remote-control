@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
-    "dlna.js": "github:MusiCode1/DLNA.js#c7174ed1a768b582f80abdc171793e3f1fd6dabb",
+    "dlna.js": "0.4.0",
     "hono": "^4.7.11",
     "lg-webos-remote": "workspace:*",
     "undici": "^7.30.5",
