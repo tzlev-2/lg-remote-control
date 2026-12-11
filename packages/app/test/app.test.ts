@@ -7,6 +7,7 @@ import { fakeNetwork, settle } from './fake.ts';
 import { createApp, readConfig } from '../src/main.ts';
 import { createBunRuntime } from '../src/runtime/bun.ts';
 import { images } from '../src/images/server/routes.ts';
+import { compareNames } from '../src/media/core/compare-names.ts';
 import { parseWakeup } from '../src/tvs/core/dial.ts';
 import { openTvs } from '../src/tvs/io/store.ts';
 import { parseTvs, publicTv } from '../src/tvs/core/tvs.ts';
@@ -15,6 +16,11 @@ import { tvTarget } from '../src/remote/server/routes.ts';
 let dir: string;
 beforeAll(async () => void (dir = await mkdtemp(join(tmpdir(), 'app-'))));
 afterAll(() => rm(dir, { recursive: true }));
+
+test('media names sort by the numeric value of digit runs', () => {
+  expect(['פרק 10', 'פרק 2', 'פרק 1'].sort(compareNames)).toEqual(['פרק 1', 'פרק 2', 'פרק 10']);
+  expect(compareNames('Episode 002 Part 2', 'Episode 2 Part 10')).toBeLessThan(0);
+});
 
 async function setup({ on = true, listed = true, modules, maker }: { on?: boolean; listed?: boolean; modules?: string; maker?: string } = {}) {
   const tvsFile = join(dir, `${crypto.randomUUID()}.json`);

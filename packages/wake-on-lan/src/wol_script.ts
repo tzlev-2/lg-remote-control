@@ -2,8 +2,8 @@
 // טעינת מודול dgram ליצירת הודעות UDP
 import * as dgram from 'node:dgram';
 import { Buffer } from 'buffer'; // ייבוא מפורש של Buffer
-import * as ping from 'ping';
 import { buildMagicPacket } from './core';
+import { isAwake } from './node';
 
 
 /**
@@ -86,11 +86,10 @@ export async function sendWakeOnLan(
 
 
 /**
- * בודק אם ניתן לבצע פינג לכתובת IP נתונה באמצעות ספריית 'ping'.
+ * בודק אם ניתן לבצע פינג לכתובת IP נתונה.
  * @param {string} ipAddress - כתובת ה-IP לבדיקה.
  * @param {number} [timeoutSeconds=5] - זמן קצוב בשניות להמתנה לתשובת פינג.
  * @returns {Promise<boolean>} - מחזיר true אם הפינג הצליח (ההתקן 'חי'), אחרת false.
- * @throws {Error} אם ספריית 'ping' אינה מותקנת או אם מתרחשת שגיאה בלתי צפויה.
  */
 export async function checkPing(ipAddress: string, timeoutSeconds: number = 5): Promise<boolean> {
   // בדיקת תקינות בסיסית של כתובת ה-IP
@@ -99,19 +98,14 @@ export async function checkPing(ipAddress: string, timeoutSeconds: number = 5): 
     return false;
   }
 
-  console.log(`[DEBUG] Attempting a single ping to ${ipAddress} with timeout ${timeoutSeconds}s using 'ping' library.`);
+  console.log(`[DEBUG] Attempting a single ping to ${ipAddress} with timeout ${timeoutSeconds}s.`);
 
   try {
-    const res = await ping.promise.probe(ipAddress, {
-      timeout: timeoutSeconds,
-    });
-    console.log(`[DEBUG] Single ping result for ${ipAddress}: alive = ${res.alive}, output = ${res.output}`);
-    return res.alive;
-  } catch (error: any) {
-    console.error(`[DEBUG] Error during single ping to ${ipAddress} using 'ping' library: ${error.message}`);
-    if (error.message && (error.message.includes('Cannot find module \'ping\'') || error.message.includes('ping.promise is undefined'))) {
-        console.error("ERROR: The 'ping' library might not be installed correctly or its typings are missing. Please run: npm install ping @types/ping (or bun install ping @types/ping)");
-    }
+    const alive = await isAwake(ipAddress, timeoutSeconds);
+    console.log(`[DEBUG] Single ping result for ${ipAddress}: alive = ${alive}`);
+    return alive;
+  } catch (error) {
+    console.error(`[DEBUG] Error during single ping to ${ipAddress}:`, error);
     return false;
   }
 }
