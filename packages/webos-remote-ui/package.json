@@ -15,6 +15,7 @@
     "test": "playwright test"
   },
   "dependencies": {
+    "app": "workspace:*",
     "lg-webos-remote": "workspace:*"
   },
   "devDependencies": {

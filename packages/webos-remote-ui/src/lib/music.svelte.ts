@@ -1,3 +1,4 @@
+import { isRunning } from 'app/contract';
 import { resolveProxyPath } from './env';
 import { remote } from './remote.svelte';
 import { t } from './texts';
@@ -24,7 +25,6 @@ export interface PlayerView {
 }
 
 const NOTHING: PlayerView = { stage: 'idle', phase: 'idle', current: null, position: 0, entries: [] };
-const RUNNING = ['checking', 'waking', 'finding', 'starting'];
 const RETRY = 5000;
 
 type Folder = { id: string; title: string };
@@ -40,7 +40,7 @@ class MusicState {
   /** כישלון שכבר נסגר. */
   dismissed = $state(false);
 
-  running = $derived(RUNNING.includes(this.player.stage));
+  running = $derived(isRunning(this.player.stage));
   current = $derived(this.player.entries.find((entry) => entry.key === this.player.current));
   failure = $derived(this.player.stage === 'failed' && !this.dismissed ? (t.failure[this.player.failure ?? ''] ?? t.commandFailed) : '');
   visible = $derived(this.running || !!this.failure || this.player.phase !== 'idle');

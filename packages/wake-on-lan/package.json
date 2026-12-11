@@ -12,11 +12,5 @@
     "dist",
     "LICENSE",
     "README.md"
-  ],
-  "dependencies": {
-    "ping": "^0.4.4"
-  },
-  "devDependencies": {
-    "@types/ping": "^0.4.4"
-  }
+  ]
 }
