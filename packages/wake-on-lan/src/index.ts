@@ -1,5 +1,5 @@
-export { buildMagicPacket } from './core';
-export { isAwake, wake } from './node';
+export { broadcastFor, buildMagicPacket, networkFor, parseMac, type Ipv4Network } from './core';
+export { isAwake, localNetworks, readMac, waitAwake, wake, type WaitAwakeOptions } from './node';
 
 // הממשק הישן, עד שהשרתים הישנים יוחלפו.
 export {

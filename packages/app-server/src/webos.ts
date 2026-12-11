@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { createBunWebSocket } from 'hono/bun';
-import { addKey, takeKey } from 'lg-webos-remote';
+import { addKey, isWebosUrl, takeKey } from 'lg-webos-remote';
 import { isPrivateIp, type Tv, type TvStore } from './tvs.ts';
 
 export const { upgradeWebSocket, websocket } = createBunWebSocket();
@@ -9,7 +9,7 @@ export const { upgradeWebSocket, websocket } = createBunWebSocket();
 export function tvTarget(value: string | undefined): URL | null {
   try {
     const url = new URL(value ?? '');
-    return /^wss?:$/.test(url.protocol) && /^(3000|3001)$/.test(url.port) && isPrivateIp(url.hostname) ? url : null;
+    return isWebosUrl(url) && isPrivateIp(url.hostname) ? url : null;
   } catch {
     return null;
   }

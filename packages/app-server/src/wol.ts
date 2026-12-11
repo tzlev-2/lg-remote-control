@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { waitAwake } from 'wake-on-lan';
 import { isPrivateIp } from './tvs.ts';
 
 export interface Power {
@@ -9,16 +10,6 @@ export interface Power {
 const MAC = /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i;
 export const isMac = (value: unknown): value is string => typeof value === 'string' && MAC.test(value);
 const seconds = (value: unknown, fallback: number) => (typeof value === 'number' && value >= 0 ? Math.min(value, 90) : fallback);
-
-export async function waitAwake(power: Power, ip: string, timeout: number, signal?: AbortSignal): Promise<boolean> {
-  const end = Date.now() + timeout;
-  for (;;) {
-    if (signal?.aborted) return false;
-    if (await power.isAwake(ip)) return true;
-    if (Date.now() >= end) return false;
-    await Bun.sleep(1000);
-  }
-}
 
 export function wol(power: Power) {
   return new Hono().post('/api/wake', async (c) => {
@@ -36,7 +27,7 @@ export function wol(power: Power) {
       }
       await Bun.sleep(seconds(body.waitBeforePingSeconds, 5) * 1000);
     }
-    const awake = await waitAwake(power, ipAddress, seconds(body.pingTotalTimeoutSeconds, 45) * 1000);
+    const awake = await waitAwake(ipAddress, seconds(body.pingTotalTimeoutSeconds, 45) * 1000, { isAwake: (ip) => power.isAwake(ip) });
     return c.json({ status: awake ? 'awake' : 'offline' });
   });
 }
