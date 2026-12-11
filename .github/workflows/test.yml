@@ -43,7 +43,7 @@ jobs:
       - name: Build the native entry
         run: |
           mkdir -p .scriptc
-          bun run scriptc build packages/app/src/main.node.ts --node-islands=off -o .scriptc/lg-remote-control
+          bun run scriptc build packages/app/src/main.node.ts -o .scriptc/lg-remote-control
           wc -c .scriptc/lg-remote-control
       - name: Smoke-test the native entry
         run: node packages/app/test/entry-smoke.mjs .scriptc/lg-remote-control
