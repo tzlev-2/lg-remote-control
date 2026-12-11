@@ -43,8 +43,7 @@ jobs:
       - name: Build the native entry
         run: |
           mkdir -p .scriptc
-          npm install --prefix "$RUNNER_TEMP/scriptc-libnode" --no-save @scriptc/libnode-linux-x64-gnu@0.5.2
-          SCRIPTC_LIBNODE="$RUNNER_TEMP/scriptc-libnode/node_modules/@scriptc/libnode-linux-x64-gnu" \
-            bun run scriptc build packages/app/src/main.node.ts -o .scriptc/lg-remote-control
+          bun run scriptc build packages/app/src/main.node.ts --node-islands=off -o .scriptc/lg-remote-control
+          wc -c .scriptc/lg-remote-control
       - name: Smoke-test the native entry
         run: node packages/app/test/entry-smoke.mjs .scriptc/lg-remote-control

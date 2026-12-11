@@ -13,6 +13,7 @@ import { parseWakeup } from '../src/tvs/core/dial.ts';
 import { openTvs } from '../src/tvs/io/store.ts';
 import { parseTvs, publicTv } from '../src/tvs/core/tvs.ts';
 import { tvTarget } from '../src/remote/server/routes.ts';
+import { compareMediaNames } from '../src/media/index.ts';
 
 let dir: string;
 beforeAll(async () => void (dir = await mkdtemp(join(tmpdir(), 'app-'))));
@@ -24,7 +25,7 @@ test.each([
 ] as const)('%s sorts media names with Hebrew collation and numeric digit runs', async (_name, createRuntime) => {
   const net = fakeNetwork();
   const server = await net.dlna.connect(NAS);
-  const names = ['abc', 'פרק 10', 'פרק 2', 'אבג', 'Episode 2 Part 10', 'Episode 002 Part 2'];
+  const names = ['ABC', 'פרק 10', 'פרק 2', 'אבג', 'Episode 2 Part 10', 'episode 002 part 2', 'מלך 10', 'מלכ 2'];
   const devices = new Map(names.map((name, i) => {
     const id = `uuid:media-${i}`;
     return [id, new Device({ ...server.info, udn: id, name }, NAS, net.ports)];
@@ -38,8 +39,16 @@ test.each([
   expect(response.status).toBe(200);
   const listed = await response.json() as { name: string }[];
   expect(listed.map(({ name }) => name)).toEqual([
-    'אבג', 'פרק 2', 'פרק 10', 'abc', 'Episode 002 Part 2', 'Episode 2 Part 10',
+    'אבג', 'מלכ 2', 'מלך 10', 'פרק 2', 'פרק 10', 'ABC', 'episode 002 part 2', 'Episode 2 Part 10',
   ]);
+});
+
+test('the native comparator folds each final letter and compares large digit runs exactly', () => {
+  expect(compareMediaNames('ךםןףץ', 'כמנפצ')).toBe(0);
+  expect(compareMediaNames('Episode 0002', 'episode 2')).toBe(0);
+  expect(compareMediaNames('Épisode 2', 'épisode 02')).toBe(0);
+  expect(compareMediaNames('פרק 9007199254740992', 'פרק 9007199254740993')).toBeLessThan(0);
+  expect(compareMediaNames('𐐀', '😀')).toBeLessThan(0);
 });
 
 async function setup({ on = true, listed = true, modules, maker }: { on?: boolean; listed?: boolean; modules?: string; maker?: string } = {}) {

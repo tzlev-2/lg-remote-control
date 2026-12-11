@@ -12,20 +12,19 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@formatjs/intl-collator": "0.3.5",
     "@hono/node-server": "^2.1.11",
     "dlna.js": "github:MusiCode1/DLNA.js#c7174ed1a768b582f80abdc171793e3f1fd6dabb",
     "hono": "^4.7.11",
     "lg-webos-remote": "workspace:*",
     "undici": "^7.30.5",
-    "wake-on-lan": "workspace:*",
-    "ws": "^8.18.3"
+    "wake-on-lan": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "^1.2.14",
     "@types/ws": "^8.18.1",
     "dependency-cruiser": "^16.10.4",
     "scriptc": "0.5.2",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "ws": "^8.18.3"
   }
 }
