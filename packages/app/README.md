@@ -41,6 +41,16 @@ bun run --cwd packages/app start
 
 **השרת לא בודק מי מתחבר.** אם הוא נגיש מהאינטרנט, צריך לפניו שירות כניסה, כמו Cloudflare Access.
 
+## בדיקת גבולות הקוד
+
+```bash
+bun install --frozen-lockfile --linker hoisted
+bun test packages/app packages/wake-on-lan
+bun run --cwd packages/app lint:deps
+```
+
+בדיקות הטוהר סורקות את הליבות ואת `app/contract`. ‏`lint:deps` בודק שהייבואים נשארים בגבולות התחומים. התקנה עם `--linker hoisted` מאפשרת ל־dependency-cruiser לטעון את קומפיילר TypeScript של ה־workspace.
+
 ## תלות ב־dlna.js
 
 התלות מוצמדת זמנית לקומיט `d8cde3c913e9e0fc9964f59e05413218e67fa466` במאגר [MusiCode1/DLNA.js](https://github.com/MusiCode1/DLNA.js). אחרי פרסום `dlna.js@0.4.0` ב־npm ולפני מיזוג השינוי, יש לעדכן את התלות ב־`packages/app/package.json` ל־`^0.4.0`, לחדש את `bun.lock` ולהריץ את בדיקות ה־CI.

@@ -7,6 +7,7 @@
   "scripts": {
     "start": "bun src/main.ts",
     "check": "tsc -p tsconfig.json",
+    "lint:deps": "depcruise --config .dependency-cruiser.mjs src",
     "test": "bun test"
   },
   "dependencies": {
@@ -15,5 +16,9 @@
     "lg-webos-remote": "workspace:*",
     "wake-on-lan": "workspace:*"
   },
-  "devDependencies": { "@types/bun": "^1.2.14", "typescript": "^5.8.3" }
+  "devDependencies": {
+    "@types/bun": "^1.2.14",
+    "dependency-cruiser": "^16.10.4",
+    "typescript": "^5.8.3"
+  }
 }

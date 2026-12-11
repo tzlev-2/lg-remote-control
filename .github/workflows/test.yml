@@ -13,7 +13,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --linker hoisted
       - run: bun test packages/app packages/wake-on-lan
       - run: bun run --cwd packages/app check
+      - run: bun run --cwd packages/app lint:deps
       - run: bun run --cwd packages/webos-remote-ui build
