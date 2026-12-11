@@ -25,7 +25,7 @@ function createWebSocketAdapter() {
   });
 
   function attach(server: Server, app: Hono) {
-    server.on('upgrade', async (incoming: IncomingMessage, socket: Socket, head: Buffer) => {
+    async function handleUpgrade(incoming: IncomingMessage, socket: Socket, head: Buffer) {
       socket.on('error', () => { socket.destroy(); });
       let upgrading = false;
       try {
@@ -69,8 +69,12 @@ function createWebSocketAdapter() {
       } catch {
         socket.destroy();
       }
+    }
+
+    server.on('upgrade', (request: IncomingMessage, socket: Socket, head: Buffer) => {
+      void handleUpgrade(request, socket, head);
     });
-    server.on('close', () => wss.close());
+    server.on('close', () => { wss.close(); });
   }
 
   return { upgradeWebSocket, attach };

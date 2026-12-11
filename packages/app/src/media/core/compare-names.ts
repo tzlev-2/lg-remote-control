@@ -12,7 +12,7 @@ export function compareNames(a: string, b: string): number {
       const order = x.length - y.length || x.localeCompare(y);
       if (order) return order;
     } else {
-      const order = leftPart.localeCompare(rightPart);
+      const order = String(leftPart).localeCompare(String(rightPart));
       if (order) return order;
     }
   }
