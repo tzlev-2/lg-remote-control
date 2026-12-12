@@ -19,7 +19,8 @@ export function sessionRoutes(sessions: Sessions) {
       }
     })
     .post('/api/sessions/:sid', async (c) => {
-      const command = parseCommand(await c.req.json().catch(() => undefined));
+      // c.req.json() של Hono נשבר בבינארי של scriptc: Object.keys({})[0] מחזיר undefined במקום שמוצהר כמחרוזת.
+      const command = parseCommand(await c.req.raw.json().catch(() => undefined));
       if (command.kind === 'error') return c.json({ error: command.message }, 400);
       try {
         const result = await sessions.run(c.req.param('sid'), command);
