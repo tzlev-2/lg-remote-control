@@ -36,11 +36,11 @@ test('preset toggle cancels startup, stops active playback, or starts a preset',
   expect(decideToggle({ starting: false })).toEqual({ kind: 'play' });
 });
 
-test('relay registration prefers the discovered record and forwards unrecognized registrations', () => {
+test('relay registration prefers the discovered record and rejects unrecognized registrations', () => {
   expect(keyEffect(true, true)).toBe('add');
   expect(keyEffect(true, false)).toBe('add');
   expect(keyEffect(false, true)).toBe('save');
-  expect(keyEffect(false, false)).toBe('forward');
+  expect(keyEffect(false, false)).toBe('reject');
 });
 
 test('image content type honors the device header and falls back to JPEG or PNG signatures', () => {

@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { UpgradeWebSocket, WSContext } from 'hono/ws';
-import { isWebosUrl } from 'lg-webos-remote/core';
+import { isWebosUrl } from '../core/keys.ts';
 import { isPrivateIp } from '../../tvs/index.ts';
 import type { createRelay } from '../io/relay.ts';
 

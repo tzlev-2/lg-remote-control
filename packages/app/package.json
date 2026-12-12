@@ -15,7 +15,7 @@
     "@hono/node-server": "^2.1.11",
     "dlna.js": "0.4.0",
     "hono": "^4.7.11",
-    "lg-webos-remote": "workspace:*",
+    "lg-webos-remote": "0.1.0",
     "undici": "^7.30.5",
     "wake-on-lan": "workspace:*"
   },
