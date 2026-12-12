@@ -22,7 +22,7 @@
         "@hono/node-server": "^2.1.11",
         "dlna.js": "0.4.0",
         "hono": "^4.7.11",
-        "lg-webos-remote": "workspace:*",
+        "lg-webos-remote": "0.1.0",
         "undici": "^7.30.5",
         "wake-on-lan": "workspace:*",
       },
@@ -51,8 +51,8 @@
         "typescript": "^5.8.3",
       },
     },
-    "packages/lg-webos-remote": {
-      "name": "lg-webos-remote",
+    "packages/lg-webos-legacy": {
+      "name": "lg-webos-legacy",
       "version": "0.0.1",
       "dependencies": {
         "@types/ws": "^8.18.1",
@@ -84,7 +84,7 @@
         "@hono/node-server": "^1.14.4",
         "axios": "^1.7.2",
         "hono": "^4.7.11",
-        "lg-webos-remote": "workspace:*",
+        "lg-webos-legacy": "workspace:*",
         "wake-on-lan": "workspace:*",
         "ws": "^8.18.2",
       },
@@ -161,7 +161,7 @@
       "version": "0.0.1",
       "dependencies": {
         "app": "workspace:*",
-        "lg-webos-remote": "workspace:*",
+        "lg-webos-remote": "0.1.0",
       },
       "devDependencies": {
         "@eslint/compat": "^1.4.0",
@@ -973,7 +973,9 @@
 
     "levn": ["levn@0.4.1", "", { "dependencies": { "prelude-ls": "^1.2.1", "type-check": "~0.4.0" } }, "sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ=="],
 
-    "lg-webos-remote": ["lg-webos-remote@workspace:packages/lg-webos-remote"],
+    "lg-webos-legacy": ["lg-webos-legacy@workspace:packages/lg-webos-legacy"],
+
+    "lg-webos-remote": ["lg-webos-remote@0.1.0", "", { "dependencies": { "ws": "^8.18.3" }, "bin": { "lg-webos-remote": "examples/demo/server.mjs" } }, "sha512-NPEJ3TUfMqLsaDnfOMhHV+guMKGC7/51Io5w6Byvj/AapLhTb110Jict6z7hWf1xVHccoWlC/6jiQfuD2BtWGQ=="],
 
     "lightningcss": ["lightningcss@1.30.2", "", { "dependencies": { "detect-libc": "^2.0.3" }, "optionalDependencies": { "lightningcss-android-arm64": "1.30.2", "lightningcss-darwin-arm64": "1.30.2", "lightningcss-darwin-x64": "1.30.2", "lightningcss-freebsd-x64": "1.30.2", "lightningcss-linux-arm-gnueabihf": "1.30.2", "lightningcss-linux-arm64-gnu": "1.30.2", "lightningcss-linux-arm64-musl": "1.30.2", "lightningcss-linux-x64-gnu": "1.30.2", "lightningcss-linux-x64-musl": "1.30.2", "lightningcss-win32-arm64-msvc": "1.30.2", "lightningcss-win32-x64-msvc": "1.30.2" } }, "sha512-utfs7Pr5uJyyvDETitgsaqSyjCb2qNRAtuqUeWIAKztsOYdcACf2KtARYXg2pSvhkt+9NfoaNY7fxjl6nuMjIQ=="],
 
@@ -1491,7 +1493,7 @@
 
     "is-core-module/hasown": ["hasown@2.0.4", "", { "dependencies": { "function-bind": "^1.1.2" } }, "sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A=="],
 
-    "lg-webos-remote/@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
+    "lg-webos-legacy/@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 
     "micromatch/picomatch": ["picomatch@2.3.1", "", {}, "sha512-JU3teHTNjmE2VCGFzuY8EXzCDVwEqB2a8fsIvwaStHhAWJEeVd1o1QD80CU6+ZdEXXSLbSsuLwJjkCBWqRQUVA=="],
 
@@ -1613,7 +1615,7 @@
 
     "form-data/mime-types/mime-db": ["mime-db@1.52.0", "", {}, "sha512-sPU4uV7dYlvtWJxwwxHD0PuihVNiE7TyAbQ5SWxDCB9mUYvOgroQOwYQQOKPJ8CIbE+1ETVlOoK1UC2nU3gYvg=="],
 
-    "lg-webos-remote/@types/bun/bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
+    "lg-webos-legacy/@types/bun/bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
 
     "mqtt/readable-stream/string_decoder": ["string_decoder@1.3.0", "", { "dependencies": { "safe-buffer": "~5.2.0" } }, "sha512-hkRX8U1WjJFd8LsDJ2yQ/wWWxaopEsABU1XfkM8A+j0+85JAGppt16cr1Whg6KIbb4okU6Mql6BOj+uup/wKeA=="],
 
