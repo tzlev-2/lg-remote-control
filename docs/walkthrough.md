@@ -1,5 +1,13 @@
 # Walkthrough — DLNA.js
 
+## 2026-12-13 — API לסוכנים: סשן שלט ב־HTTP
+
+- נתיבים חדשים: `POST /api/tvs/:id/sessions` פותח חיבור למסך ומחזיר מזהה סשן, ‏`POST /api/sessions/:sid` מריץ פקודה, ‏`DELETE` סוגר ו־`GET /api/sessions` מציג את הפתוחים. הקוד ב־`packages/app/src/remote/io/sessions.ts` וב־`remote/server/sessions.ts`.
+- החיבור נפתח בשרת עם המפתח השמור, דרך `createRemote` של `lg-webos-remote` מעל `connectTv` של סביבת הריצה (`remote/io/webos-port.ts`). מסך שלא צומד, או שהמפתח שלו לא התקבל, מחזיר 409 ולא מחכה לאישור על המסך.
+- סשן נסגר אחרי 5 דקות בלי שימוש, עד 4 חיבורים לכל מסך. פקודה לסשן שנסגר מקבלת 410. פענוח הפקודות טהור, ב־`remote/core/command.ts`.
+- הפקודות: מקשים, עוצמה, מדיה, אפליקציות, הקלדה, הודעה, צילום מסך, כיבוי, ו־`call` לכל URI של SSAP. התיעוד, עם דוגמאות `curl` לכל ה־API, ב־`packages/app/README.md`.
+- בדיקת הכניסות ב־CI פותחת סשן מול מסך מדומה ושולחת הודעה ומקש, ב־Node וב־Bun. בקובץ הבינארי של scriptc הבדיקה מדולגת: scriptc עוד לא מקמפל את `connect.js` של `lg-webos-remote` (‏SC1090), והבינארי קורס כשסשן נסגר. הייבוא מ־`lg-webos-remote/browser` ו־`c.req.raw.json()` בנתיב הפקודות נועדו לבינארי הזה.
+
 ## 2026-12-12 — השלט עובר לספריית `lg-webos-remote` מ־npm
 
 - השרת והממשק תלויים ב־`lg-webos-remote@0.1.0` מ־npm. הממשק מתחבר דרך `connect` של `lg-webos-remote/browser`, ושני השקעים עוברים בפרוקסי `/ws`.

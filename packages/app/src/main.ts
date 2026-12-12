@@ -14,7 +14,9 @@ import { wol } from './power/server/routes.ts';
 import { presetLoader } from './presets/io/store.ts';
 import { presets } from './presets/server/routes.ts';
 import { createRelay } from './remote/io/relay.ts';
+import { createSessions } from './remote/io/sessions.ts';
 import { remoteRoutes } from './remote/server/routes.ts';
+import { sessionRoutes } from './remote/server/sessions.ts';
 import type { Runtime } from './runtime/ports.ts';
 import { findNeighbor, isPrivateIp, openTvs, tvId, tvTargets, type FindNeighbor, type Tv, type TvStore } from './tvs/index.ts';
 import { listTvs } from './tvs/server/list.ts';
@@ -54,6 +56,15 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
         return tv && { name: tv.name, ip, ...(await neighbor(ip)) };
       })
     : null;
+  const sessions = config.modules.has('webos')
+    ? createSessions(runtime.connectTv, {
+        find: (id) => {
+          const tv = tvs.all().find((item) => tvId(tvs.all(), item) === id);
+          return tv && { ip: tv.ip, key: tv['client-key'] };
+        },
+        saveKey: (ip, key) => tvs.saveKey(ip, key)
+      })
+    : null;
 
   app.use('/api/*', async (c, next) => {
     // דף באתר אחר לא יכול לשלוח פקודות למסך.
@@ -64,6 +75,7 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
   app.route('/', listTvs(tvs, others, !!watcher, !!relay));
   app.route('/', settings(tvs, neighbor));
   if (relay) app.route('/', remoteRoutes(relay, runtime.upgradeWebSocket));
+  if (sessions) app.route('/', sessionRoutes(sessions));
   if (power) app.route('/', wol(power, isPrivateIp));
   if (watcher && players) {
     app.route('/', media(watcher, runtime.compareMediaNames));
