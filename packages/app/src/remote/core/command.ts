@@ -30,7 +30,7 @@ export function parseCommand(body: unknown): Parsed {
     case 'press':
       return text(body.name, 40) ? { kind: 'press', name: body.name } : invalid('חסר שם מקש, למשל "HOME".');
     case 'setVolume':
-      return typeof body.volume === 'number' && Number.isFinite(body.volume) ? { kind: 'setVolume', volume: body.volume } : invalid('חסרה עוצמה בין 0 ל־100.');
+      return typeof body.volume === 'number' && body.volume >= 0 && body.volume <= 100 ? { kind: 'setVolume', volume: body.volume } : invalid('חסרה עוצמה בין 0 ל־100.');
     case 'mute':
       return typeof body.mute === 'boolean' ? { kind: 'mute', mute: body.mute } : invalid('חסר mute: true או false.');
     case 'media':

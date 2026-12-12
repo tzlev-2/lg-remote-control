@@ -163,6 +163,16 @@ test('סגירה מפורשת, ואחריה הסשן לא קיים', async () =>
   await expect(sessions.run(session, { kind: 'volumeUp' })).rejects.toMatchObject({ status: 404 });
 });
 
+test('כיבוי המסך סוגר את הסשן גם אם המסך לא סגר את החיבור', async () => {
+  const { tv, sessions } = setup();
+  const { session } = await sessions.open('basement');
+  expect(await sessions.run(session, { kind: 'turnOff' })).toEqual({ ok: true });
+  expect(tv.requests.at(-1)?.uri).toBe('ssap://system/turnOff');
+  expect(sessions.list()).toEqual([]);
+  expect(tv.sockets.every((socket) => socket.closed)).toBe(true);
+  await expect(sessions.run(session, { kind: 'volume' })).rejects.toMatchObject({ status: 410 });
+});
+
 test('סירוב של המסך מחזיר 502 והסשן נשאר פתוח', async () => {
   const { sessions } = setup(fakeTv({ answer: () => ({ returnValue: false, errorText: 'no such app' }) }));
   const { session } = await sessions.open('basement');
@@ -198,6 +208,9 @@ test('פענוח פקודות', () => {
   expect(parseCommand({ action: 'call', uri: 'http://x' }).kind).toBe('error');
   expect(parseCommand({ action: 'press' }).kind).toBe('error');
   expect(parseCommand({ action: 'mute', mute: 'yes' }).kind).toBe('error');
+  expect(parseCommand({ action: 'setVolume', volume: 101 }).kind).toBe('error');
+  expect(parseCommand({ action: 'setVolume', volume: -1 }).kind).toBe('error');
+  expect(parseCommand({ action: 'setVolume', volume: 0 }).kind).toBe('setVolume');
   expect(parseCommand([]).kind).toBe('error');
   expect(parseCommand(undefined).kind).toBe('error');
 });

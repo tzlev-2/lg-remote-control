@@ -148,7 +148,13 @@ export function createSessions(connectTv: ConnectTv, tvs: SessionTvs, options: S
       const entry = find(id);
       touch(entry);
       try {
-        return await execute(entry.remote, command);
+        const result = await execute(entry.remote, command);
+        // מסך כבוי לא יענה לפקודות הבאות, גם אם החיבור עוד לא נסגר מצדו.
+        if (command.kind === 'turnOff') {
+          end(entry, 'המסך כובה בסשן הזה.');
+          entry.remote.close();
+        }
+        return result;
       } catch (error) {
         const failure = translate(error, false);
         // החיבור נפל באמצע הפקודה.
