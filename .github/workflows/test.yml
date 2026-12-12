@@ -7,7 +7,8 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Playwright 1.56 supports Ubuntu 24.04, not the newer ubuntu-latest.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,7 +21,14 @@ jobs:
       - run: bun test packages/app packages/wake-on-lan
       - run: bun run --cwd packages/app check
       - run: bun run --cwd packages/app lint:deps
+      - run: bun run --cwd packages/webos-remote-ui check
       - run: bun run --cwd packages/webos-remote-ui build
+      - name: Install Chromium on the CI runner
+        run: bunx playwright install --with-deps chromium
+        working-directory: packages/webos-remote-ui
+      - name: Run remote control browser tests
+        run: bun run test
+        working-directory: packages/webos-remote-ui
       - name: Smoke-test the Node and Bun entries
         run: |
           mkdir -p .scriptc

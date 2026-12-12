@@ -1,4 +1,6 @@
-# lg-webos-remote
+# lg-webos-legacy
+
+The original in-repo webOS client, kept for `proxy-server`. New code uses [`lg-webos-remote`](https://www.npmjs.com/package/lg-webos-remote) from npm.
 
 To install dependencies:
 

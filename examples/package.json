@@ -1,6 +1,7 @@
 {
     "dependencies": {
         "express": "^5",
-        "@inquirer/prompts": "^7"
+        "@inquirer/prompts": "^7",
+        "lg-webos-remote": "file:../packages/lg-webos-legacy"
     }
 }

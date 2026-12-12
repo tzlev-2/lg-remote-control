@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 
 const build = join(import.meta.dir, '..', 'build');
-const tv = { on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false };
+const tv = { on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false };
 const songs = ['לכה דודי', 'שלום עליכם', 'מנוחה ושמחה', 'יום זה לישראל'];
 const sockets = new Set<Bun.ServerWebSocket<{ target: string }>>();
 
@@ -22,9 +22,11 @@ Bun.serve<{ target: string }, never>({
     const url = new URL(request.url);
     if (url.pathname === '/mock') {
       if (request.method === 'POST') {
-        const body = (await request.json()) as Partial<typeof tv> & { drop?: boolean; reset?: boolean };
+        const body = (await request.json()) as Partial<typeof tv> & { drop?: boolean; dropButtons?: boolean; reset?: boolean };
         if (body.drop) for (const socket of sockets) socket.close();
         delete body.drop;
+        if (body.dropButtons) for (const socket of sockets) if (socket.data.target.includes('pointer')) socket.close();
+        delete body.dropButtons;
         if (body.reset) list = [...initial];
         delete body.reset;
         Object.assign(tv, body);
@@ -155,7 +157,7 @@ Bun.serve<{ target: string }, never>({
         if (tv.reject) return reply({ type: 'error', error: '403 rejected' });
         const registered = () => {
           if (ws.data.target.includes('10.0.0.44')) tv.paired = true;
-          reply({ type: 'registered', payload: { 'client-key': message.payload['client-key'] ?? 'new' } });
+          reply({ type: 'registered', payload: { 'client-key': 'stored' } });
         };
         if (!tv.prompt) return registered();
         reply({ type: 'response', payload: { pairingType: 'PROMPT' } });
@@ -167,7 +169,13 @@ Bun.serve<{ target: string }, never>({
       if (uri === 'audio/volumeUp') tv.volume++;
       if (uri === 'audio/volumeDown') tv.volume--;
       if (uri === 'audio/setMute') tv.muted = message.payload.mute;
-      if (uri === 'system/turnOff') tv.on = false;
+      if (uri === 'system/turnOff') {
+        tv.on = false;
+        if (tv.dropOnPowerOff) {
+          for (const socket of sockets) socket.close();
+          return;
+        }
+      }
       const payload = uri.endsWith('getPointerInputSocket')
         ? { socketPath: 'wss://tv/pointer' }
         : uri === 'tv/executeOneShot'

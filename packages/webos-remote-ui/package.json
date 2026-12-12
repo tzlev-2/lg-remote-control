@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "app": "workspace:*",
-    "lg-webos-remote": "workspace:*"
+    "lg-webos-remote": "0.1.0"
   },
   "devDependencies": {
     "@eslint/compat": "^1.4.0",

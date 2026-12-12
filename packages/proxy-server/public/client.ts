@@ -1,4 +1,4 @@
-import { WebOSRemote } from 'lg-webos-remote';
+import { WebOSRemote } from 'lg-webos-legacy';
 
 // --- DOM Elements ---
 // קבועים עבור כל האלמנטים ב-DOM שאנו צריכים לגשת אליהם
