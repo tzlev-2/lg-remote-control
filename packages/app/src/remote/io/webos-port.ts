@@ -1,4 +1,4 @@
-import type { ClockPort, WebSocketPort } from 'lg-webos-remote';
+import type { ClockPort, WebSocketPort } from 'lg-webos-remote/browser';
 import type { ConnectTv } from '../../runtime/ports.ts';
 
 /** מחבר את ספריית השלט ללקוח ה־WebSocket של השרת, שמקבל גם תעודה עצמית של המסך. */

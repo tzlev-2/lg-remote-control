@@ -1,4 +1,5 @@
-import { createRemote, PairingError, RefusedError, UnreachableError, WebOSError, type ClockPort, type Tv as Remote } from 'lg-webos-remote';
+// הכניסה browser חושפת את אותו createRemote בלי ws. הכניסה הראשית טוענת את ws, ו־scriptc לא בונה אותו בלי libnode.
+import { createRemote, PairingError, RefusedError, UnreachableError, WebOSError, type ClockPort, type Tv as Remote } from 'lg-webos-remote/browser';
 import type { ConnectTv } from '../../runtime/ports.ts';
 import type { Command } from '../core/command.ts';
 import { systemClock, webosPort } from './webos-port.ts';

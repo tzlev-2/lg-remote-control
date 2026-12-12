@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import type { ClockPort } from 'lg-webos-remote';
+import type { ClockPort } from 'lg-webos-remote/browser';
 import { parseCommand } from '../src/remote/core/command.ts';
 import { createSessions, type SessionTvs } from '../src/remote/io/sessions.ts';
 import { sessionRoutes } from '../src/remote/server/sessions.ts';
