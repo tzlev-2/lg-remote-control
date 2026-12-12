@@ -62,9 +62,29 @@ try {
   const imagePort = await listen(imageServer);
   tvHttps = createHttpsServer(credentials);
   tvServer = new WebSocketServer({ server: tvHttps });
+  const toasts = [];
+  const buttons = [];
   tvServer.on('connection', (tv, request) => {
-    assert.equal(request.url, '/control?test=1');
     tv.on('error', () => tv.terminate());
+    // The session API connects like a client of the TV: control socket at /, button socket at /pointer.
+    if (request.url === '/pointer') return void tv.on('message', (message) => buttons.push(message.toString()));
+    if (request.url === '/') {
+      tv.on('message', (data) => {
+        const message = JSON.parse(data.toString());
+        if (message.type === 'register') {
+          tv.send(JSON.stringify({ id: message.id, type: 'registered', payload: { 'client-key': message.payload['client-key'] } }));
+          return;
+        }
+        if (message.uri.endsWith('getPointerInputSocket')) {
+          tv.send(JSON.stringify({ id: message.id, type: 'response', payload: { returnValue: true, socketPath: `wss://${request.socket.localAddress}:3001/pointer` } }));
+          return;
+        }
+        if (message.uri.endsWith('createToast')) toasts.push(message.payload.message);
+        tv.send(JSON.stringify({ id: message.id, type: 'response', payload: { returnValue: true } }));
+      });
+      return;
+    }
+    assert.equal(request.url, '/control?test=1');
     tv.on('message', (message) => {
       // Split the reply and interleave a control frame as an independent peer.
       tv.send('{"echo":', { fin: false });
@@ -79,6 +99,7 @@ try {
   )?.address;
   assert(tvAddress, 'The WebOS smoke fixture requires an existing private IPv4 interface.');
   await listen(tvHttps, 3001, tvAddress);
+  await writeFile(tvsFile, JSON.stringify([{ name: 'Test display', ip: '127.0.0.1' }, { name: 'Session display', ip: tvAddress, 'client-key': 'smoke-key' }]));
   const reservation = createServer();
   const port = await listen(reservation);
   await close(reservation);
@@ -145,6 +166,21 @@ try {
     browser.terminate();
   }
 
+  const json = (path, method, body) => fetch(base + path, {
+    method, body: body && JSON.stringify(body), headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(12_000)
+  });
+  const opened = await json('/api/tvs/Session%20display/sessions', 'POST');
+  assert.equal(opened.status, 201, await opened.clone().text());
+  const { session } = await opened.json();
+  const toast = await json(`/api/sessions/${session}`, 'POST', { action: 'toast', message: 'smoke' });
+  assert.deepEqual(await toast.json(), { ok: true });
+  assert.deepEqual(toasts, ['smoke']);
+  const press = await json(`/api/sessions/${session}`, 'POST', { action: 'press', name: 'HOME' });
+  assert.deepEqual(await press.json(), { ok: true });
+  for (let attempt = 0; attempt < 50 && !buttons.length; attempt++) await delay(20);
+  assert.deepEqual(buttons, ['type:button\nname:HOME\n\n']);
+  assert.equal((await json(`/api/sessions/${session}`, 'DELETE')).status, 200);
+
   const socket = new WebSocket(`ws://127.0.0.1:${port}/ws?targetUrl=invalid`, { handshakeTimeout: 5000 });
   try {
     const [code, reason] = await once(socket, 'close', { signal: AbortSignal.timeout(5000) });
@@ -153,7 +189,7 @@ try {
   } finally {
     socket.terminate();
   }
-  console.log('Entry smoke passed: TV list, UI, manifest, immutable JS, missing asset, self-signed HTTPS image, WSS relay round trip, ping/pong, and WebSocket closes 1000/1008.');
+  console.log('Entry smoke passed: TV list, UI, manifest, immutable JS, missing asset, self-signed HTTPS image, WSS relay round trip, ping/pong, agent session (toast and button), and WebSocket closes 1000/1008.');
 } finally {
   try {
     if (app && app.exitCode === null && app.signalCode === null) app.kill();
