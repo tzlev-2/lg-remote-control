@@ -27,7 +27,8 @@
   },
   "trustedDependencies": ["scriptc"],
   "patchedDependencies": {
-    "pm2-config@0.0.8": "patches/pm2-config@0.0.8.patch"
+    "pm2-config@0.0.8": "patches/pm2-config@0.0.8.patch",
+    "lg-webos-remote@0.1.0": "patches/lg-webos-remote@0.1.0.patch"
   },
   "overrides": {
     "acorn": "8.15.0"
