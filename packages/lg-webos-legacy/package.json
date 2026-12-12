@@ -1,5 +1,5 @@
 {
-  "name": "lg-webos-remote",
+  "name": "lg-webos-legacy",
   "version": "0.0.1",
   "description": "A library to control LG webOS TVs",
   "keywords": [
