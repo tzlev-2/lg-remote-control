@@ -98,7 +98,15 @@ test('סשן נפתח עם המפתח השמור ומריץ פקודות', async
   expect(tv.requests.at(-1)).toEqual({ uri: 'ssap://system.notifications/createToast', payload: { message: 'שלום' } });
   expect(await sessions.run(opened.session, { kind: 'volume' })).toEqual({ ok: true, volume: 12, muted: false });
   await sessions.run(opened.session, { kind: 'press', name: 'HOME' });
-  expect(tv.buttons).toEqual(['type:button\nname:HOME\n\n']);
+  await sessions.run(opened.session, { kind: 'move', dx: 12, dy: -3 });
+  await sessions.run(opened.session, { kind: 'click' });
+  await sessions.run(opened.session, { kind: 'scroll', dx: 0, dy: 2 });
+  expect(tv.buttons).toEqual([
+    'type:button\nname:HOME\n\n',
+    'type:move\ndx:12\ndy:-3\ndown:0\n\n',
+    'type:click\n\n',
+    'type:scroll\ndx:0\ndy:2\n\n',
+  ]);
   expect(sessions.list()).toEqual([{ session: opened.session, tv: 'basement', openedAt: expect.any(String), idleSeconds: 0 }]);
 });
 
@@ -210,6 +218,12 @@ test('פענוח פקודות', () => {
   expect(parseCommand({ action: 'mute', mute: 'yes' }).kind).toBe('error');
   expect(parseCommand({ action: 'setVolume', volume: 101 }).kind).toBe('error');
   expect(parseCommand({ action: 'setVolume', volume: -1 }).kind).toBe('error');
+  expect(parseCommand({ action: 'move', dx: 4.6, dy: -2 })).toEqual({ kind: 'move', dx: 5, dy: -2 });
+  expect(parseCommand({ action: 'scroll', dx: 0, dy: 3 })).toEqual({ kind: 'scroll', dx: 0, dy: 3 });
+  expect(parseCommand({ action: 'click' })).toEqual({ kind: 'click' });
+  expect(parseCommand({ action: 'move', dx: 65, dy: 0 }).kind).toBe('error');
+  expect(parseCommand({ action: 'move', dx: '3', dy: 0 }).kind).toBe('error');
+  expect(parseCommand({ action: 'scroll', dy: 1 }).kind).toBe('error');
   expect(parseCommand({ action: 'setVolume', volume: 0 }).kind).toBe('setVolume');
   expect(parseCommand([]).kind).toBe('error');
   expect(parseCommand(undefined).kind).toBe('error');

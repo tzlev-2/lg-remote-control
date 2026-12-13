@@ -3,6 +3,7 @@ import { streamSSE } from 'hono/streaming';
 import { DlnaError } from 'dlna.js';
 import { decideLoad, parseAction } from '../core/actions.ts';
 import type { Players } from '../io/players.ts';
+import { readJson } from '../../http/index.ts';
 
 export function playerRoutes(players: Players) {
   return new Hono()
@@ -41,7 +42,7 @@ export function playerRoutes(players: Players) {
     .post('/api/players/:id', async (c) => {
       const session = players.session(c.req.param('id'));
       if (!session) return c.json({ error: 'המסך לא נמצא.' }, 404);
-      const body = await c.req.json().catch(() => ({}));
+      const body = (await readJson(c.req.raw)) ?? {};
       const { player } = session;
       const fail = (error: string, status: 400 | 404 | 409 | 500 = 400) => c.json({ error }, status);
       try {

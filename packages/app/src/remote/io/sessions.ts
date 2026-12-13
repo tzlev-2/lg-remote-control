@@ -73,6 +73,9 @@ async function execute(remote: Remote, command: Command): Promise<Record<string,
     case 'screenshot': return { ok: true, imageUri: await remote.screenshot() };
     case 'turnOff': await remote.turnOff(); break;
     case 'call': return { ok: true, payload: await remote.call(command.uri, command.payload) };
+    case 'move': await remote.move(command.dx, command.dy); break;
+    case 'scroll': await remote.scroll(command.dx, command.dy); break;
+    case 'click': await remote.click(); break;
   }
   return { ok: true };
 }

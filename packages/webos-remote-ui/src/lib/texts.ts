@@ -53,6 +53,8 @@ export const t = {
   screenLoading: 'טוען תמונה',
   screenFailed: 'לא התקבלה תמונה מהמסך.',
   screenAlt: 'מה שמוצג עכשיו על המסך',
+  pointer: 'שליטה בסמן',
+  pointerHint: 'גוררים על התמונה כדי להזיז את הסמן, ומקישים כדי ללחוץ.',
 
   keyboard: 'מקלדת',
   keyboardHint: 'קודם בוחרים על המסך את שדה הכתיבה.',

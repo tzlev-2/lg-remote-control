@@ -11,14 +11,19 @@ export type Command =
   | { kind: 'closeApp'; id: string }
   | { kind: 'text'; text: string }
   | { kind: 'toast'; message: string }
-  | { kind: 'call'; uri: string; payload?: Record<string, unknown> };
+  | { kind: 'call'; uri: string; payload?: Record<string, unknown> }
+  | { kind: 'move' | 'scroll'; dx: number; dy: number }
+  | { kind: 'click' };
 
 export type Parsed = Command | { kind: 'error'; message: string };
 
 const MEDIA = ['play', 'pause', 'stop', 'rewind', 'fastForward'];
-const SIMPLE = ['volume', 'volumeUp', 'volumeDown', 'foregroundApp', 'listApps', 'enter', 'delete', 'screenshot', 'turnOff'] as const;
+const SIMPLE = ['volume', 'volumeUp', 'volumeDown', 'foregroundApp', 'listApps', 'enter', 'delete', 'screenshot', 'turnOff', 'click'] as const;
+/** צעד גדול מזה נבלע במסך בלי שגיאה (נמדד על webOS 7). */
+const MAX_STEP = 64;
 
 const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= max;
+const step = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_STEP;
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export function parseCommand(body: unknown): Parsed {
@@ -50,6 +55,11 @@ export function parseCommand(body: unknown): Parsed {
       if (!text(body.uri, 300) || !body.uri.startsWith('ssap://')) return invalid('uri צריך להתחיל ב־ssap://.');
       if (body.payload !== undefined && !record(body.payload)) return invalid('payload צריך להיות אובייקט.');
       return { kind: 'call', uri: body.uri, payload: body.payload };
+    case 'move':
+    case 'scroll':
+      return step(body.dx) && step(body.dy)
+        ? { kind: action, dx: Math.round(body.dx), dy: Math.round(body.dy) }
+        : invalid(`dx ו־dy צריכים להיות מספרים בין -${MAX_STEP} ל־${MAX_STEP}.`);
     default:
       return invalid('פעולה לא מוכרת.');
   }

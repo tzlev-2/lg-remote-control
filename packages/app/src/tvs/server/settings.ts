@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { isMac } from '../../power/index.ts';
 import { isPrivateIp, readName } from '../core/tvs.ts';
 import type { FindNeighbor, TvStore } from '../ports.ts';
+import { readJson } from '../../http/index.ts';
 
 /** עריכת רשימת המסכים. */
 export function settings(tvs: TvStore, neighbor: FindNeighbor) {
@@ -9,7 +10,7 @@ export function settings(tvs: TvStore, neighbor: FindNeighbor) {
 
   return new Hono()
     .post('/api/tvs', async (c) => {
-      const { ip, mac, name } = await c.req.json().catch(() => ({}));
+      const { ip, mac, name } = ((await readJson(c.req.raw)) ?? {}) as Record<string, unknown>;
       if (typeof ip !== 'string' || !isPrivateIp(ip)) return c.json({ error: 'כתובת ה־IP אינה תקינה.' }, 400);
       if (mac !== undefined && !isMac(mac)) return c.json({ error: 'כתובת ה־MAC אינה תקינה.' }, 400);
       if (name !== undefined && !readName(name)) return c.json({ error: 'השם אינו תקין.' }, 400);
@@ -29,12 +30,12 @@ export function settings(tvs: TvStore, neighbor: FindNeighbor) {
     .patch('/api/tvs/:id', async (c) => {
       const id = c.req.param('id');
       if (!exists(id)) return c.json({ error: 'המסך לא נמצא.' }, 404);
-      const { name, to } = await c.req.json().catch(() => ({}));
+      const { name, to } = ((await readJson(c.req.raw)) ?? {}) as Record<string, unknown>;
       const label = readName(name);
       if (name !== undefined && !label) return c.json({ error: 'השם אינו תקין.' }, 400);
-      if (to !== undefined && !(Number.isInteger(to) && to >= 0)) return c.json({ error: 'המיקום אינו תקין.' }, 400);
+      if (to !== undefined && !(typeof to === 'number' && Number.isInteger(to) && to >= 0)) return c.json({ error: 'המיקום אינו תקין.' }, 400);
       if (label) await tvs.rename(id, label);
-      if (to !== undefined) await tvs.move(id, to);
+      if (typeof to === 'number') await tvs.move(id, to);
       return c.json({ ok: true });
     })
     .delete('/api/tvs/:id', async (c) => {
