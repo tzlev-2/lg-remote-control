@@ -1,7 +1,7 @@
 lg-remote-control
 
 חלצו את הארכיון לתיקייה והשאירו את ui/ לצד קובץ ההרצה.
-ב־Linux הפעילו ./lg-remote-control וב־Windows הפעילו .\lg-remote-control.exe.
+ב־Linux x64 עם glibc הפעילו ./lg-remote-control.
 פתחו את הממשק בכתובת http://localhost:3006.
 אם יש לכם רשימת מסכים או הגדרות ניגון, צרו לצד קובץ ההרצה את data/
 ושמרו בו את tvs.json ואת presets.json בהתאמה. הארכיון מגיע ללא נתוני משתמש.

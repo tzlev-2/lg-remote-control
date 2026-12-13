@@ -1,7 +1,7 @@
 name: test
 on:
   push:
-    branches: [main, feat/binary-artifacts]
+    branches: [main]
     tags: ['v*']
   pull_request:
 permissions:
@@ -67,55 +67,8 @@ jobs:
           path: .scriptc/lg-remote-control-linux-x64.tar.gz
           retention-days: 90
           if-no-files-found: error
-  scriptc-windows:
-    if: false
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.2
-      - uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
-        with:
-          version: 0.16.0
-      - run: bun install --frozen-lockfile --linker hoisted
-      - run: bun run --cwd packages/webos-remote-ui build
-      - name: Build the native entry
-        run: |
-          New-Item -ItemType Directory -Force .scriptc | Out-Null
-          bun run scriptc build packages/app/src/main.node.ts -o .scriptc/lg-remote-control.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          (Get-Item .scriptc/lg-remote-control.exe).Length
-      - name: Trace the Windows compiler fallback
-        if: failure()
-        run: bun run scriptc build packages/app/src/main.node.ts --node-islands=off --emit=ir --print=diagnostics
-      - name: Locate OpenSSL for the smoke test
-        run: |
-          if (-not (Get-Command openssl -ErrorAction SilentlyContinue)) {
-            $opensslDir = Join-Path $env:ProgramFiles 'Git\usr\bin'
-            if (-not (Test-Path (Join-Path $opensslDir 'openssl.exe'))) { throw 'OpenSSL is unavailable' }
-            $opensslDir >> $env:GITHUB_PATH
-          }
-      - name: Smoke-test the native entry
-        run: node packages/app/test/entry-smoke.mjs .scriptc/lg-remote-control.exe
-      - name: Stage the Windows executable and UI
-        shell: bash
-        run: bash .github/scripts/stage-binary.sh .scriptc/lg-remote-control.exe
-      - name: Smoke-test the relocated executable
-        run: node packages/app/test/entry-smoke.mjs --portable .scriptc/bundle/lg-remote-control.exe
-      - name: Package the Windows executable and UI
-        run: tar.exe -a -cf .scriptc/lg-remote-control-windows-x64.zip -C .scriptc/bundle .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: lg-remote-control-windows-x64
-          path: .scriptc/lg-remote-control-windows-x64.zip
-          retention-days: 90
-          if-no-files-found: error
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/binary-artifacts'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [scriptc]
     runs-on: ubuntu-latest
     permissions:
@@ -125,17 +78,10 @@ jobs:
         with:
           name: lg-remote-control-linux-x64
           path: artifacts
-      - name: Verify the release assets with an unpublished draft
+      - name: Publish the Linux archive
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          draft="binary-artifacts-dry-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          gh release create "$draft" --draft --target "$GITHUB_SHA" --generate-notes \
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             artifacts/lg-remote-control-linux-x64.tar.gz
-          trap 'gh release delete "$draft" --yes' EXIT
-          gh release view "$draft" --json isDraft,assets \
-            --jq '{isDraft, assets: [.assets[].name]}' | tee draft.json
-          jq -e '.isDraft and (.assets | sort == ["lg-remote-control-linux-x64.tar.gz"])' draft.json
-          gh release delete "$draft" --yes
-          trap - EXIT
