@@ -24,7 +24,7 @@ export const SESSION_ACTIONS: Record<Command['kind'], ActionDoc> = {
     summary: 'Move the pointer by one relative step.',
     fields: { dx: step('x'), dy: step('y') },
     required: ['dx', 'dy'],
-    notes: `The TV silently ignores a step larger than ${MAX_STEP} on either axis, so the server rejects it with 400. Split a long move into several requests. One unit is roughly one screen pixel on a 1920-wide screen (measured once). After a few seconds without movement the TV hides the pointer, and it seems to come back at the centre of the screen. The pointer is never visible in screenshots.`,
+    notes: `The TV silently ignores a step larger than ${MAX_STEP} on either axis, so the server rejects it with 400. Split a long move into several requests. One unit is roughly one screen pixel on a 1920-wide screen (measured once). After a few seconds without movement the TV hides the pointer, and the next move seems to start again from the centre of the screen. A move also turns the picture back on when the TV screen is off. The pointer shows on the TV but never in screenshots.`,
     example: { action: 'move', dx: 40, dy: -12 }
   },
   scroll: {
@@ -119,7 +119,7 @@ export const SESSION_ACTIONS: Record<Command['kind'], ActionDoc> = {
       imageUri: { type: 'string', description: 'Address of the image on the TV.' },
       url: { type: 'string', description: 'Server path that fetches the image: `/proxy?url=…`.' }
     },
-    notes: 'The image does not show the pointer that `move` controls (measured on webOS 7; on other LG models the pointer is drawn on a layer that screen capture leaves out).',
+    notes: 'The image does not show the pointer that `move` controls, even while the pointer is on the screen. On webOS 7 a camera pointed at the TV saw the pointer move, while screenshots taken at the same moments did not show it. Research on other LG models found that the pointer is drawn on a layer that screen capture leaves out.',
     example: { action: 'screenshot' }
   },
   turnOff: {

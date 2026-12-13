@@ -40,7 +40,7 @@ The body of `POST /api/sessions/{sid}` is one of these. Fields not marked option
 | `action` | Fields | Answer adds | What it does |
 |---|---|---|---|
 | `press` | `name` (string, up to 40 characters) |  | Press one remote-control button. The web remote uses `HOME`, `BACK`, `ENTER`, `UP`, `DOWN`, `LEFT` and `RIGHT`. Other webOS button names, such as `EXIT`, `MENU`, `INFO`, `RED`, `GREEN`, `YELLOW`, `BLUE` or the digits `0`–`9`, are sent the same way. The server does not check the name. According to LG, an arrow key switches the TV from pointer mode to focus navigation, which hides the pointer. |
-| `move` | `dx` (number, -64 to 64)<br>`dy` (number, -64 to 64) |  | Move the pointer by one relative step. The TV silently ignores a step larger than 64 on either axis, so the server rejects it with 400. Split a long move into several requests. One unit is roughly one screen pixel on a 1920-wide screen (measured once). After a few seconds without movement the TV hides the pointer, and it seems to come back at the centre of the screen. The pointer is never visible in screenshots. |
+| `move` | `dx` (number, -64 to 64)<br>`dy` (number, -64 to 64) |  | Move the pointer by one relative step. The TV silently ignores a step larger than 64 on either axis, so the server rejects it with 400. Split a long move into several requests. One unit is roughly one screen pixel on a 1920-wide screen (measured once). After a few seconds without movement the TV hides the pointer, and the next move seems to start again from the centre of the screen. A move also turns the picture back on when the TV screen is off. The pointer shows on the TV but never in screenshots. |
 | `scroll` | `dx` (number, -64 to 64)<br>`dy` (number, -64 to 64) |  | Scroll under the pointer, like a mouse wheel. Same limit as `move`: at most 64 on each axis per request. |
 | `click` |  |  | Click where the pointer is. Send the `move` steps first, and wait for each answer before sending `click`. |
 | `volume` |  | `volume`, `muted` | Read the volume. |
@@ -57,7 +57,7 @@ The body of `POST /api/sessions/{sid}` is one of these. Fields not marked option
 | `enter` |  |  | Press Enter in the open text field. |
 | `delete` |  |  | Delete one character in the open text field. |
 | `toast` | `message` (string, up to 500 characters) |  | Show a short message on the screen. |
-| `screenshot` |  | `imageUri`, `url` | Capture the screen. The image does not show the pointer that `move` controls (measured on webOS 7; on other LG models the pointer is drawn on a layer that screen capture leaves out). |
+| `screenshot` |  | `imageUri`, `url` | Capture the screen. The image does not show the pointer that `move` controls, even while the pointer is on the screen. On webOS 7 a camera pointed at the TV saw the pointer move, while screenshots taken at the same moments did not show it. Research on other LG models found that the pointer is drawn on a layer that screen capture leaves out. |
 | `turnOff` |  |  | Turn the TV off. The session closes. To turn the TV on again, use `POST /api/wake`, then open a new session. |
 | `call` | `uri` (string, up to 300 characters, matches `^ssap://`)<br>`payload` (object, optional) | `payload` | Send any SSAP request to the TV. A low-level escape hatch for requests that have no action of their own. The TV may refuse (502). |
 <!-- /generated -->
