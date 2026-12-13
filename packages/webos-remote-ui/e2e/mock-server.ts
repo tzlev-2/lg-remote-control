@@ -9,7 +9,8 @@ const initialApps = [
 ];
 const appDefaults = { music: true, apps: initialApps, appsDelay: 0, appsFailed: false, foregroundAppId: 'example.video' };
 const pagesDefaults = { pages: [{ name: 'Example', url: 'https://example.com/saved' }], pagesFailed: false };
-const tv = { on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false, ...appDefaults, ...pagesDefaults };
+const screenDefaults = { screenDelay: 0, screenError: '' };
+const tv = { on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false, ...appDefaults, ...pagesDefaults, ...screenDefaults };
 const songs = ['לכה דודי', 'שלום עליכם', 'מנוחה ושמחה', 'יום זה לישראל'];
 const sockets = new Set<Bun.ServerWebSocket<{ target: string }>>();
 
@@ -36,7 +37,7 @@ Bun.serve<{ target: string }, never>({
         delete body.dropButtons;
         if (body.reset) {
           list = [...initial];
-          Object.assign(tv, appDefaults, pagesDefaults);
+          Object.assign(tv, appDefaults, pagesDefaults, screenDefaults);
         }
         delete body.reset;
         Object.assign(tv, body);
@@ -87,6 +88,16 @@ Bun.serve<{ target: string }, never>({
     }
     if (url.pathname === '/api/pages') {
       return tv.pagesFailed ? Response.json({ error: 'invalid file' }, { status: 500 }) : Response.json(tv.pages);
+    }
+    if (url.pathname === '/api/screen') {
+      tv.log.push(`screen base ${url.searchParams.get('tv')}`);
+      if (tv.screenDelay) {
+        await Bun.sleep(tv.screenDelay);
+        tv.log.push('screen base settled');
+      }
+      return tv.screenError
+        ? Response.json({ error: tv.screenError }, { status: 503 })
+        : Response.json({ base: 'http://192.0.2.10:3006/remote' });
     }
     if (url.pathname === '/api/media') return Response.json([{ id: 'nas', name: 'סרטונים' }]);
     if (url.pathname === '/api/media/nas/items') {

@@ -7,6 +7,7 @@ export interface Config {
   tvsFile: string;
   presetsFile: string;
   pagesFile: string;
+  screenBaseUrl?: string;
   uiDir: string;
   interfaces: string[];
 }
@@ -24,6 +25,7 @@ export function readConfig(env: Record<string, string | undefined>, root: string
     tvsFile: resolve(root, env.TVS_FILE ?? 'data/tvs.json'),
     presetsFile: resolve(root, env.PRESETS_FILE ?? 'data/presets.json'),
     pagesFile: resolve(root, env.PAGES_FILE ?? 'data/pages.json'),
+    screenBaseUrl: env.SCREEN_BASE_URL?.trim(),
     uiDir: resolve(root, env.UI_DIR ?? 'packages/webos-remote-ui/build'),
     interfaces: list(env.DLNA_INTERFACES)
   };

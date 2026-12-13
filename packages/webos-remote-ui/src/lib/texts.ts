@@ -64,9 +64,15 @@ export const t = {
   keyboardEnter: 'Enter',
 
   message: 'הודעה',
+  messageMode: 'סוג הודעה',
+  messageShort: 'הודעה קצרה',
+  messageFullScreen: 'מסך מלא',
   messageLabel: 'הודעה שתופיע על המסך',
   messageSend: 'הצגה על המסך',
   messageSent: 'ההודעה נשלחה למסך.',
+  messageRemove: 'הסרה מהמסך',
+  messageScreenFailed: 'לא ניתן לקבל את כתובת דף ההודעה.',
+  messageTooLong: (limit: number) => `אפשר להציג עד ${limit} תווים בהודעה במסך מלא.`,
 
   openPage: 'פתיחת דף במסך',
   pageAddress: 'כתובת הדף',

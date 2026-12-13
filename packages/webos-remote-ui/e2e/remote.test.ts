@@ -355,6 +355,86 @@ test('סגירת חלונית הדף בזמן בירור רשימת האפליק
   expect(await launchCommands(page)).toEqual([]);
 });
 
+const messageSheet = (page: Page) => page.getByRole('dialog', { name: 'הודעה' });
+const openMessageSheet = (page: Page) => page.getByRole('button', { name: 'הודעה', exact: true }).click();
+const useFullScreen = (page: Page) => messageSheet(page).getByRole('button', { name: 'מסך מלא' }).click();
+
+test('חלונית ההודעות שולחת הודעה קצרה או דף במסך מלא ומאפשרת להסיר אותו', async ({ page }) => {
+  await mock(page, { apps: [browser] });
+  const label = (await living(page).innerText()).trim();
+  await living(page).click();
+  await openMessageSheet(page);
+  const sheet = messageSheet(page);
+  const input = sheet.getByLabel('הודעה שתופיע על המסך');
+  const send = sheet.getByRole('button', { name: 'הצגה על המסך' });
+  await expect(sheet.getByRole('button', { name: 'הודעה קצרה' })).toHaveAttribute('aria-pressed', 'true');
+  await input.fill('שלום');
+  await send.click();
+  await expect(sheet).toHaveCount(0);
+  expect(await log(page)).toContain('שלום');
+  expect(await launchCommands(page)).toEqual([]);
+
+  await openMessageSheet(page);
+  await useFullScreen(page);
+  const text = 'שלום & <b>\nHello + 1';
+  await input.fill(text);
+  const lookup = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/screen');
+  await send.click();
+  const list = await (await page.request.get('/api/tvs')).json();
+  const selected = list.tvs.find((tv: { label?: string }) => tv.label === label);
+  expect(new URL((await lookup).url()).searchParams.get('tv')).toBe(selected.id);
+  await expect(sheet).toHaveCount(0);
+  const commands = await launchCommands(page);
+  expect(commands).toHaveLength(1);
+  const launch = JSON.parse(commands[0]!.slice('system.launcher/launch '.length));
+  expect(launch.id).toBe(browser.id);
+  const url = new URL(launch.params.target);
+  expect(url.origin).toBe('http://192.0.2.10:3006');
+  expect(url.pathname).toBe('/remote/screen');
+  expect(url.searchParams.get('text')).toBe(text);
+
+  await openMessageSheet(page);
+  await useFullScreen(page);
+  await sheet.getByRole('button', { name: 'הסרה מהמסך' }).click();
+  await expect(sheet).toHaveCount(0);
+  expect((await log(page)).filter((line) => line.startsWith('system.launcher/close')))
+    .toEqual(['system.launcher/close {"id":"com.webos.app.browser"}']);
+});
+
+test('חלונית ההודעות מציגה שגיאה מהשרת כשהכתובת למסך אינה זמינה', async ({ page }) => {
+  const error = 'אין כתובת באותה רשת.';
+  await mock(page, { apps: [browser], screenError: error });
+  await living(page).click();
+  await openMessageSheet(page);
+  await useFullScreen(page);
+  const sheet = messageSheet(page);
+  await sheet.getByLabel('הודעה שתופיע על המסך').fill('שלום');
+  await sheet.getByRole('button', { name: 'הצגה על המסך' }).click();
+  await expect(sheet.getByRole('alert')).toHaveText(error);
+  expect(await launchCommands(page)).toEqual([]);
+});
+
+for (const cancel of ['ביטול', 'ניתוק'] as const) {
+  test(`${cancel} בזמן קבלת כתובת דף ההודעה מונע השקה`, async ({ page }) => {
+    await mock(page, { apps: [browser], screenDelay: 1100 });
+    await living(page).click();
+    await openMessageSheet(page);
+    await useFullScreen(page);
+    const sheet = messageSheet(page);
+    await sheet.getByLabel('הודעה שתופיע על המסך').fill('שלום');
+    await sheet.getByRole('button', { name: 'הצגה על המסך' }).click();
+    await expect.poll(async () => (await log(page)).some((line) => line.startsWith('screen base '))).toBe(true);
+
+    if (cancel === 'ביטול') await sheet.getByRole('button', { name: cancel }).click();
+    else await mock(page, { drop: true });
+    await expect(sheet).toHaveCount(0);
+    await connected(page);
+    await expect.poll(() => log(page)).toContain('screen base settled');
+    expect(await log(page)).not.toContain('com.webos.applicationManager/listApps');
+    expect(await launchCommands(page)).toEqual([]);
+  });
+}
+
 for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
   test(`השלט נכנס לרוחב ${size.width}`, async ({ page }) => {
     await page.setViewportSize(size);
