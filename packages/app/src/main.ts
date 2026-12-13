@@ -134,8 +134,7 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
   return app;
 }
 
-export async function start(runtime: Runtime) {
-  const config = readConfig(process.env, fileURLToPath(new URL('../../../', import.meta.url)));
+export async function start(runtime: Runtime, config = readConfig(process.env, fileURLToPath(new URL('../../../', import.meta.url)))) {
   const tvs = await openTvs(config.tvsFile);
 
   const watcher = config.modules.has('dlna')
