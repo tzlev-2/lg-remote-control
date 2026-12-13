@@ -3,27 +3,51 @@ import { join, normalize, resolve, sep } from 'node:path';
 import { watch, type Watcher } from 'dlna.js';
 import { Hono } from 'hono';
 import { isAwake, wake } from 'wake-on-lan';
+import { docsApi } from './api/core/api-doc.ts';
+import { buildDocument } from './api/core/document.ts';
+import { apiDocs } from './api/server/routes.ts';
 import { readConfig as parseConfig, type Config } from './config.ts';
+import type { ApiSection } from './contract/index.ts';
+import { imagesApi } from './images/core/api-doc.ts';
 import { images } from './images/server/routes.ts';
 import { findDevice } from './media/index.ts';
+import { mediaApi } from './media/core/api-doc.ts';
 import { media } from './media/server/routes.ts';
+import { playbackApi } from './playback/core/api-doc.ts';
 import { createPlayers } from './playback/index.ts';
 import { playerRoutes } from './playback/server/routes.ts';
+import { powerApi } from './power/core/api-doc.ts';
 import type { Power } from './power/index.ts';
 import { wol } from './power/server/routes.ts';
+import { presetsApi } from './presets/core/api-doc.ts';
 import { presetLoader } from './presets/io/store.ts';
 import { presets } from './presets/server/routes.ts';
+import { remoteApi } from './remote/core/api-doc.ts';
 import { createRelay } from './remote/io/relay.ts';
 import { createSessions } from './remote/io/sessions.ts';
 import { remoteRoutes } from './remote/server/routes.ts';
 import { sessionRoutes } from './remote/server/sessions.ts';
 import type { Runtime } from './runtime/ports.ts';
 import { findNeighbor, isPrivateIp, openTvs, tvId, tvTargets, type FindNeighbor, type Tv, type TvStore } from './tvs/index.ts';
+import { tvsApi } from './tvs/core/api-doc.ts';
 import { listTvs } from './tvs/server/list.ts';
 import { settings } from './tvs/server/settings.ts';
 
 export function readConfig(env: Record<string, string | undefined>, root: string): Config {
   return parseConfig(env, root, resolve);
+}
+
+/** The API description of the features that are on, in the order of the routes. */
+export function apiSections(on: { remote: boolean; power: boolean; music: boolean; presets: boolean }): ApiSection[] {
+  return [
+    docsApi,
+    tvsApi,
+    ...(on.remote ? [remoteApi] : []),
+    ...(on.power ? [powerApi] : []),
+    ...(on.music ? [mediaApi, playbackApi] : []),
+    ...(on.music && on.presets ? [presetsApi] : []),
+    imagesApi
+  ];
 }
 
 export interface Parts {
@@ -85,6 +109,8 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
   app.route('/', images(runtime.fetchImage, (host) =>
     tvs.all().some((tv) => tv.ip === host) || !!relay?.isOpen(host) || [...(watcher?.devices.values() ?? [])].some((device) => device.address === host)
   ));
+  const on = { remote: !!sessions, power: !!power, music: !!(watcher && players), presets: config.modules.has('presets') };
+  app.route('/', apiDocs(buildDocument(apiSections(on))));
   app.all('/api/*', (c) => c.json({ error: 'לא נמצא' }, 404));
 
   if (config.modules.has('ui')) {

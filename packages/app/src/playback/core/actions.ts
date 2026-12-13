@@ -18,6 +18,9 @@ type Action =
   | { kind: 'jump' | 'remove'; key: number }
   | { kind: 'move'; key: number; to: number };
 
+/** The values of `action` in `POST /api/players/{id}`. */
+export type PlayerActionName = Load['action'] | Exclude<Action['kind'], 'load' | 'error'>;
+
 const number = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
 export function parseAction(body: unknown, hasPlayer: boolean): Action {

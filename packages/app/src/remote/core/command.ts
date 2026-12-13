@@ -17,10 +17,10 @@ export type Command =
 
 export type Parsed = Command | { kind: 'error'; message: string };
 
-const MEDIA = ['play', 'pause', 'stop', 'rewind', 'fastForward'];
+export const MEDIA_ACTIONS: readonly MediaAction[] = ['play', 'pause', 'stop', 'rewind', 'fastForward'];
 const SIMPLE = ['volume', 'volumeUp', 'volumeDown', 'foregroundApp', 'listApps', 'enter', 'delete', 'screenshot', 'turnOff', 'click'] as const;
 /** צעד גדול מזה נבלע במסך בלי שגיאה (נמדד על webOS 7). */
-const MAX_STEP = 64;
+export const MAX_STEP = 64;
 
 const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= max;
 const step = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_STEP;
@@ -39,7 +39,7 @@ export function parseCommand(body: unknown): Parsed {
     case 'mute':
       return typeof body.mute === 'boolean' ? { kind: 'mute', mute: body.mute } : invalid('חסר mute: true או false.');
     case 'media':
-      return MEDIA.includes(body.media as string) ? { kind: 'media', action: body.media as MediaAction } : invalid(`media צריך להיות אחד מ: ${MEDIA.join(', ')}.`);
+      return (MEDIA_ACTIONS as readonly unknown[]).includes(body.media) ? { kind: 'media', action: body.media as MediaAction } : invalid(`media צריך להיות אחד מ: ${MEDIA_ACTIONS.join(', ')}.`);
     case 'launch':
       if (!text(body.id, 200)) return invalid('חסר מזהה אפליקציה.');
       if (body.contentId !== undefined && typeof body.contentId !== 'string') return invalid('contentId צריך להיות מחרוזת.');

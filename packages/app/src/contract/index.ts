@@ -24,3 +24,5 @@ export interface PlayerView {
   duration?: number;
   entries: { key: number; title?: string; artist?: string; art?: string; duration?: number }[];
 }
+
+export * from './openapi.ts';

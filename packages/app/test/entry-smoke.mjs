@@ -132,6 +132,19 @@ try {
   assert.equal(missing.status, 404);
   await missing.arrayBuffer();
 
+  const openapi = await request('/api/openapi.json');
+  assert.equal(openapi.status, 200);
+  const doc = await openapi.json();
+  assert.equal(doc.openapi, '3.1.0');
+  assert.ok(doc.paths['/api/sessions/{sid}'], 'the remote routes are described');
+  assert.equal(doc.paths['/api/players/{id}'], undefined, 'music is off, so its routes are not described');
+  const llms = await request('/llms.txt');
+  assert.equal(llms.status, 200);
+  assert.match(await llms.text(), /\(\/api\/docs\/pointer\)/);
+  const guide = await request('/api/docs/pointer');
+  assert.equal(guide.status, 200);
+  assert.match(await guide.text(), /^# The pointer/);
+
   const proxied = await request(`/proxy?url=${encodeURIComponent(`https://127.0.0.1:${imagePort}/image`)}`);
   assert.equal(proxied.status, 200);
   assert.equal(proxied.headers.get('content-type'), 'image/png');
@@ -191,7 +204,7 @@ try {
   } finally {
     socket.terminate();
   }
-  console.log('Entry smoke passed: TV list, UI, manifest, immutable JS, missing asset, self-signed HTTPS image, WSS relay round trip, ping/pong, agent session (toast, button and pointer move), and WebSocket closes 1000/1008.');
+  console.log('Entry smoke passed: TV list, UI, manifest, immutable JS, missing asset, API description and guides, self-signed HTTPS image, WSS relay round trip, ping/pong, agent session (toast, button and pointer move), and WebSocket closes 1000/1008.');
 } finally {
   try {
     if (app && app.exitCode === null && app.signalCode === null) app.kill();

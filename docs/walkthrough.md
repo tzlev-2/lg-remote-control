@@ -1,5 +1,13 @@
 # Walkthrough — DLNA.js
 
+## 2026-12-13 — מפרט OpenAPI ומדריכים לסוכנים, ממקור אחד
+
+- כל תחום מתאר את הנתיבים שלו ב־`src/<תחום>/core/api-doc.ts`, ליד הקוד שמטפל בהם. ‏`src/api/core/document.ts` מאחד את התחומים הפעילים למפרט OpenAPI 3.1, שמוגש ב־`GET /api/openapi.json`. תחום כבוי לא מופיע במפרט. הטיפוסים והעזרים ב־`src/contract/openapi.ts`.
+- התיאור של פקודות הסשן הוא `Record<Command['kind'], ActionDoc>` ב־`remote/core/api-doc.ts`, ושל פעולות הנגן `Record<PlayerActionName, ActionDoc>` ב־`playback/core/api-doc.ts`. פקודה חדשה בלי תיאור לא מתקמפלת.
+- שישה מדריכים באנגלית ב־`packages/app/docs/agents/`, ומיומנות ב־`skills/lg-tv-remote/SKILL.md`. ‏`bun run --cwd packages/app docs:agents` ממלא בהם את טבלאות העיון מהמפרט, ומטמיע את המדריכים ב־`src/api/core/guides.generated.ts`. השרת מגיש אותם ב־`GET /llms.txt`, ‏`GET /api/docs` ו־`GET /api/docs/:name`.
+- `test/api-docs.test.ts` בודק שכל נתיב רשום ב־Hono מתואר ושאין במפרט נתיב שלא קיים, בכמה צירופי מודולים; שהמפרט תקין מול OpenAPI 3.1 (`@apidevtools/swagger-parser`); שכל דוגמה עוברת את `parseCommand`, ‏`parseAction` ו־`parseWake`; ושהקבצים המחוללים מעודכנים. בדיקת הכניסות מבקשת גם את המפרט ואת המדריכים, ב־Node, ב־Bun ובבינארי של scriptc.
+- טבלאות ה־API ב־`packages/app/README.md` הוחלפו בהפניה למפרט ולמדריכים, כדי שלא יהיו שני עותקים.
+
 ## 2026-12-13 — שליטה בסמן מתצוגת המסך
 
 - `lg-webos-remote@0.2.0` מוסיפה `move(dx, dy)`, ‏`click()` ו־`scroll(dx, dy)`, ומתקנת את `#openPointer` עבור scriptc. הפאץ' `patches/lg-webos-remote@0.1.0.patch` הוסר.
