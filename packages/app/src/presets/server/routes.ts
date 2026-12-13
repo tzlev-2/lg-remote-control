@@ -24,7 +24,7 @@ export function presets(load: () => Promise<Record<string, Preset>>, players: Pl
         return c.json({ stopped: true, message: 'ההפעלה בוטלה.' }, 409);
       }
       const renderer = session.renderer();
-      const status = await renderer?.status().catch(() => undefined);
+      const status = renderer ? await renderer.status().catch(() => undefined) : undefined;
       const decision = decideToggle({
         starting: false,
         rendererStatus: status?.status,
