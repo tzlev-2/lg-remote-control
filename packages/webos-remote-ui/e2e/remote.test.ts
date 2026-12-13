@@ -175,7 +175,8 @@ test('שליטה בסמן: גרירה על התמונה מזיזה, הקשה ל�
   const long = await log(page);
   const sent = long.filter((line) => line.startsWith('type:move')).reduce((sum, line) => sum + Number(line.match(/dx:(-?\d+)/)![1]), 0);
   expect(Math.abs(sent - (box.width - 10) * scale)).toBeLessThanOrEqual(2);
-  expect(long.at(-1)).toBe('type:click\n\n');
+  // צילום המסך התקופתי יכול להישלח אחרי הלחיצה; בודקים רק את הודעות הסמן.
+  expect(long.filter((line) => line.startsWith('type:')).at(-1)).toBe('type:click\n\n');
 });
 
 test('ערוץ כפתורים שנפל נפתח בלחיצה הבאה, בלי להתחבר מחדש', async ({ page }) => {
