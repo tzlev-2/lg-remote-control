@@ -163,6 +163,19 @@ test('שליטה בסמן: גרירה על התמונה מזיזה, הקשה ל�
   expect(lines.filter((line) => line === 'type:click\n\n')).toHaveLength(1);
   expect(lines.indexOf('type:click\n\n')).toBeGreaterThan(lines.findLastIndex((line) => line.startsWith('type:move')));
   expect(lines.find((line) => line.startsWith('type:scroll'))).toBe('type:scroll\ndx:0\ndy:20\n\n');
+
+  // גרירה ארוכה והקשה מיד אחריה: הלחיצה נשלחת רק אחרי כל ההזזות.
+  await mock(page, { log: [] });
+  await page.mouse.move(box.x + 5, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 5, box.y + box.height / 2);
+  await page.mouse.up();
+  await page.mouse.click(box.x + box.width - 5, box.y + box.height / 2);
+  await expect.poll(async () => (await log(page)).includes('type:click\n\n')).toBe(true);
+  const long = await log(page);
+  const sent = long.filter((line) => line.startsWith('type:move')).reduce((sum, line) => sum + Number(line.match(/dx:(-?\d+)/)![1]), 0);
+  expect(Math.abs(sent - (box.width - 10) * scale)).toBeLessThanOrEqual(2);
+  expect(long.at(-1)).toBe('type:click\n\n');
 });
 
 test('ערוץ כפתורים שנפל נפתח בלחיצה הבאה, בלי להתחבר מחדש', async ({ page }) => {

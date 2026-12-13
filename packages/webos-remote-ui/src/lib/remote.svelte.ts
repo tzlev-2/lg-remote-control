@@ -183,9 +183,11 @@ class RemoteState {
     this.#schedulePointer();
   }
 
-  /** לוחץ במקום שבו הסמן נמצא, אחרי ההזזות שעוד לא נשלחו. */
-  click() {
-    this.#flushPointer();
+  /** לוחץ במקום שבו הסמן נמצא, אחרי כל ההזזות שעוד לא נשלחו: צעד בכל תמונה, כמו בגרירה. */
+  async click() {
+    cancelAnimationFrame(this.#pointerFrame);
+    this.#pointerFrame = 0;
+    while (this.#flushPointer()) await new Promise((resolve) => requestAnimationFrame(resolve));
     return this.#act((remote) => remote.click());
   }
 
@@ -292,12 +294,12 @@ class RemoteState {
   #schedulePointer() {
     this.#pointerFrame ||= requestAnimationFrame(() => {
       this.#pointerFrame = 0;
-      this.#flushPointer();
+      if (this.#flushPointer()) this.#schedulePointer();
     });
   }
 
-  /** שולח צעד אחד ממה שהצטבר. מה שמעבר ל־±64 נשלח בתמונה הבאה, והשבר נשמר להזזה הבאה. */
-  #flushPointer() {
+  /** שולח צעד אחד ממה שהצטבר, ומחזיר אם נשאר צעד שלם לתמונה הבאה. השבר נשמר להזזה הבאה. */
+  #flushPointer(): boolean {
     const pending = this.#pending;
     const take = (value: number) => Math.max(-MAX_POINTER_STEP, Math.min(MAX_POINTER_STEP, Math.trunc(value)));
     const [dx, dy, sx, sy] = [take(pending.dx), take(pending.dy), take(pending.sx), take(pending.sy)];
@@ -307,7 +309,7 @@ class RemoteState {
     pending.sy -= sy;
     if (dx || dy) void this.#act((remote) => remote.move(dx, dy));
     if (sx || sy) void this.#act((remote) => remote.scroll(sx, sy));
-    if ([pending.dx, pending.dy, pending.sx, pending.sy].some((value) => Math.abs(value) >= 1)) this.#schedulePointer();
+    return [pending.dx, pending.dy, pending.sx, pending.sy].some((value) => Math.abs(value) >= 1);
   }
 
   #clearPointer() {
