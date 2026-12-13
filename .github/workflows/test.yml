@@ -1,7 +1,7 @@
 name: test
 on:
   push:
-    branches: [main, feat/binary-platforms]
+    branches: [main]
     tags: ['v*']
   pull_request:
 permissions:
@@ -192,7 +192,7 @@ jobs:
           retention-days: 90
           if-no-files-found: error
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/binary-platforms'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [scriptc, scriptc-linux-arm64-smoke, scriptc-windows-smoke]
     runs-on: ubuntu-latest
     permissions:
@@ -203,22 +203,12 @@ jobs:
           pattern: lg-remote-control-*
           path: artifacts
           merge-multiple: true
-      - name: Verify the release assets with an unpublished draft
+      - name: Publish the verified binary archives
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          draft="binary-platforms-dry-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          gh release create "$draft" --draft --target "$GITHUB_SHA" --generate-notes \
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             artifacts/lg-remote-control-linux-x64.tar.gz \
             artifacts/lg-remote-control-linux-arm64.tar.gz \
             artifacts/lg-remote-control-windows-x64.zip
-          trap 'gh release delete "$draft" --yes' EXIT
-          gh release view "$draft" --json isDraft,assets \
-            --jq '{isDraft, assets: [.assets[].name]}' | tee draft.json
-          jq -e '.isDraft and (.assets | sort == ["lg-remote-control-linux-arm64.tar.gz", "lg-remote-control-linux-x64.tar.gz", "lg-remote-control-windows-x64.zip"])' draft.json
-          gh release delete "$draft" --yes
-          trap - EXIT
-          if gh release view "$draft" >/dev/null 2>&1; then
-            exit 1
-          fi
