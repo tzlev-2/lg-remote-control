@@ -13,6 +13,7 @@ export interface Runtime {
   upgradeWebSocket: UpgradeWebSocket;
   compareMediaNames(left: string, right: string): number;
   readStaticFile(path: string): Promise<Response | null>;
+  readTextFile(path: string): Promise<string | null>;
   connectTv: ConnectTv;
   fetchImage(url: URL, init: RequestInit): Promise<Response>;
 }

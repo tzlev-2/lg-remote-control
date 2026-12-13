@@ -11,6 +11,7 @@
   import MediaBrowser from './MediaBrowser.svelte';
   import MessageSheet from './MessageSheet.svelte';
   import NowPlaying from './NowPlaying.svelte';
+  import PageSheet from './PageSheet.svelte';
   import PowerOffSheet from './PowerOffSheet.svelte';
   import QueueView from './QueueView.svelte';
   import RemotePad from './RemotePad.svelte';
@@ -19,7 +20,7 @@
   import StatusCard from './StatusCard.svelte';
   import TvPicker from './TvPicker.svelte';
 
-  let sheet = $state<'keyboard' | 'message' | 'off' | null>(null);
+  let sheet = $state<'keyboard' | 'message' | 'off' | { pageConnection: number } | null>(null);
   let showScreen = $state(false);
   const connected = $derived(remote.phase === 'connected');
   const musicTv = $derived(remote.music && remote.selected ? remote.selected.id : null);
@@ -48,6 +49,11 @@
   });
 
   const close = () => (sheet = null);
+
+  function showPageSheet() {
+    const connection = remote.connectionId;
+    if (connection !== null) sheet = { pageConnection: connection };
+  }
 
   onMount(() => {
     void remote.loadList();
@@ -112,6 +118,7 @@
           </button>
           <button type="button" class="key" onclick={() => (sheet = 'keyboard')}><Icon name="keyboard" />{t.keyboard}</button>
           <button type="button" class="key" onclick={() => (sheet = 'message')}><Icon name="message" />{t.message}</button>
+          <button type="button" class="key" onclick={showPageSheet}><Icon name="page" />{t.openPage}</button>
         </div>
       </div>
     {:else}
@@ -124,6 +131,8 @@
   <KeyboardSheet onclose={close} />
 {:else if sheet === 'message' && connected}
   <MessageSheet onclose={close} />
+{:else if sheet && typeof sheet === 'object' && sheet.pageConnection === remote.connectionId}
+  <PageSheet onclose={close} />
 {:else if sheet === 'off' && connected}
   <PowerOffSheet onclose={close} />
 {/if}
@@ -253,7 +262,7 @@
 
   .tools {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.5rem;
     inline-size: 100%;
     max-inline-size: 25rem;

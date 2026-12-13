@@ -275,6 +275,86 @@ test('מסך אפליקציות מאפשר לנסות שוב ומתאפס במע
   await expect(apps).toHaveCount(0);
 });
 
+const browser = { id: 'com.webos.app.browser', title: 'Web Browser' };
+const pageSheet = (page: Page) => page.getByRole('dialog', { name: 'פתיחת דף במסך' });
+const openPageSheet = (page: Page) => page.getByRole('button', { name: 'פתיחת דף במסך' }).click();
+const launchCommands = async (page: Page) => (await log(page)).filter((line) => line.startsWith('system.launcher/launch'));
+
+test('פותח כתובת חופשית או דף שמור במסך וסוגר את הדפדפן', async ({ page }) => {
+  await mock(page, { apps: [browser] });
+  await living(page).click();
+  await openPageSheet(page);
+  const sheet = pageSheet(page);
+  await sheet.getByLabel('כתובת הדף').fill('https://example.com/free?view=full');
+  await sheet.getByRole('button', { name: 'פתיחה במסך' }).click();
+  await expect(sheet).toHaveCount(0);
+
+  await openPageSheet(page);
+  await sheet.getByRole('button', { name: 'Example' }).click();
+  await expect(sheet).toHaveCount(0);
+  const commands = (await log(page)).filter((line) => line.includes('listApps') || line.startsWith('system.launcher/launch'));
+  expect(commands).toEqual([
+    'com.webos.applicationManager/listApps',
+    'system.launcher/launch {"params":{"target":"https://example.com/free?view=full"},"id":"com.webos.app.browser"}',
+    'com.webos.applicationManager/listApps',
+    'system.launcher/launch {"params":{"target":"https://example.com/saved"},"id":"com.webos.app.browser"}'
+  ]);
+
+  await openPageSheet(page);
+  await sheet.getByRole('button', { name: 'סגירת הדף במסך' }).click();
+  await expect(sheet).toHaveCount(0);
+  expect((await log(page)).filter((line) => line.startsWith('system.launcher/close')))
+    .toEqual(['system.launcher/close {"id":"com.webos.app.browser"}']);
+});
+
+test('כתובת לא תקינה או דפדפן חסר אינם שולחים השקה', async ({ page }) => {
+  await mock(page, { apps: [], pagesFailed: true });
+  await living(page).click();
+  await openPageSheet(page);
+  const sheet = pageSheet(page);
+  await expect(sheet.getByText('רשימת הדפים השמורים לא נטענה.')).toBeVisible();
+  const address = sheet.getByLabel('כתובת הדף');
+  const submit = sheet.getByRole('button', { name: 'פתיחה במסך' });
+  await address.fill('ftp://example.com');
+  await submit.click();
+  await expect(sheet.getByRole('alert')).toContainText('יש להזין כתובת תקינה');
+  expect(await log(page)).not.toContain('com.webos.applicationManager/listApps');
+
+  await address.fill('https://example.com');
+  await submit.click();
+  await expect(sheet.getByRole('alert')).toContainText('הדפדפן לא זמין');
+  expect(await launchCommands(page)).toEqual([]);
+});
+
+test('ניתוק בזמן בירור רשימת האפליקציות אינו משיק דפדפן בחיבור החדש', async ({ page }) => {
+  await mock(page, { apps: [browser], appsDelay: 1500 });
+  await living(page).click();
+  await openPageSheet(page);
+  const sheet = pageSheet(page);
+  await sheet.getByRole('button', { name: 'Example' }).click();
+  await expect.poll(() => log(page)).toContain('com.webos.applicationManager/listApps');
+  await mock(page, { drop: true });
+  await expect(sheet).toHaveCount(0);
+  await connected(page);
+  await expect.poll(() => log(page)).toContain('listApps settled');
+  await expect(sheet).toHaveCount(0);
+  expect(await launchCommands(page)).toEqual([]);
+});
+
+test('סגירת חלונית הדף בזמן בירור רשימת האפליקציות מבטלת את ההשקה', async ({ page }) => {
+  await mock(page, { apps: [browser], appsDelay: 1000 });
+  await living(page).click();
+  await openPageSheet(page);
+  const sheet = pageSheet(page);
+  await sheet.getByRole('button', { name: 'Example' }).click();
+  await expect.poll(() => log(page)).toContain('com.webos.applicationManager/listApps');
+
+  await sheet.getByRole('button', { name: 'סגירה', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(() => log(page)).toContain('listApps settled');
+  expect(await launchCommands(page)).toEqual([]);
+});
+
 for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
   test(`השלט נכנס לרוחב ${size.width}`, async ({ page }) => {
     await page.setViewportSize(size);

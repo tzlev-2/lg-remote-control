@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { getMimeType } from 'hono/utils/mime';
 import { Agent, fetch as fetchWithDispatcher } from 'undici';
 import { compareMediaNames } from '../media/index.ts';
+import { readTextFile } from './io/read-text-file.ts';
 import { connectTv, createWebSocketAdapter } from './io/websocket-node.ts';
 import type { Runtime } from './ports.ts';
 
@@ -14,6 +15,7 @@ export function createNodeRuntime() {
   const dispatcher = new Agent({ connect: { rejectUnauthorized: false } });
   const runtime: Runtime = {
     upgradeWebSocket,
+    readTextFile,
     compareMediaNames,
     async readStaticFile(path) {
       try {

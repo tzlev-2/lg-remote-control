@@ -68,6 +68,17 @@ export const t = {
   messageSend: 'הצגה על המסך',
   messageSent: 'ההודעה נשלחה למסך.',
 
+  openPage: 'פתיחת דף במסך',
+  pageAddress: 'כתובת הדף',
+  pageOpen: 'פתיחה במסך',
+  pageClose: 'סגירת הדף במסך',
+  savedPages: 'דפים שמורים',
+  savedPagesLoading: 'טוען דפים שמורים',
+  savedPagesFailed: 'רשימת הדפים השמורים לא נטענה.',
+  savedPagesEmpty: 'אין דפים שמורים.',
+  pageInvalid: 'יש להזין כתובת תקינה שמתחילה ב־http:// או ב־https://.',
+  pageBrowserUnavailable: 'הדפדפן לא זמין ברשימת האפליקציות של המסך.',
+
   tabs: 'מה להציג',
   tabRemote: 'שלט',
   tabApps: 'אפליקציות',

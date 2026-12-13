@@ -13,6 +13,8 @@ import { images } from './images/server/routes.ts';
 import { findDevice } from './media/index.ts';
 import { mediaApi } from './media/core/api-doc.ts';
 import { media } from './media/server/routes.ts';
+import { pagesApi } from './pages/core/api-doc.ts';
+import { pages } from './pages/server/routes.ts';
 import { playbackApi } from './playback/core/api-doc.ts';
 import { createPlayers } from './playback/index.ts';
 import { playerRoutes } from './playback/server/routes.ts';
@@ -38,7 +40,7 @@ export function readConfig(env: Record<string, string | undefined>, root: string
 }
 
 /** The API description of the features that are on, in the order of the routes. */
-export function apiSections(on: { remote: boolean; power: boolean; music: boolean; presets: boolean }): ApiSection[] {
+export function apiSections(on: { remote: boolean; power: boolean; music: boolean; presets: boolean; ui: boolean }): ApiSection[] {
   return [
     docsApi,
     tvsApi,
@@ -46,6 +48,7 @@ export function apiSections(on: { remote: boolean; power: boolean; music: boolea
     ...(on.power ? [powerApi] : []),
     ...(on.music ? [mediaApi, playbackApi] : []),
     ...(on.music && on.presets ? [presetsApi] : []),
+    ...(on.ui ? [pagesApi] : []),
     imagesApi
   ];
 }
@@ -106,14 +109,16 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
     app.route('/', playerRoutes(players));
     if (config.modules.has('presets')) app.route('/', presets(presetLoader(config.presetsFile), players, targets, idOf));
   }
+  const ui = config.modules.has('ui');
+  if (ui) app.route('/', pages(() => runtime.readTextFile(config.pagesFile)));
   app.route('/', images(runtime.fetchImage, (host) =>
     tvs.all().some((tv) => tv.ip === host) || !!relay?.isOpen(host) || [...(watcher?.devices.values() ?? [])].some((device) => device.address === host)
   ));
-  const on = { remote: !!sessions, power: !!power, music: !!(watcher && players), presets: config.modules.has('presets') };
+  const on = { remote: !!sessions, power: !!power, music: !!(watcher && players), presets: config.modules.has('presets'), ui };
   app.route('/', apiDocs(buildDocument(apiSections(on))));
   app.all('/api/*', (c) => c.json({ error: 'לא נמצא' }, 404));
 
-  if (config.modules.has('ui')) {
+  if (ui) {
     // כתובות הממשק בשרת הישן, למי ששמר קישור.
     for (const old of ['/v2', '/v2/*', '/v3', '/v3/*']) app.get(old, (c) => c.redirect('/'));
     app.get('*', async (c) => {

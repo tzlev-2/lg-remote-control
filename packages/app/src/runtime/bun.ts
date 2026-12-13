@@ -1,4 +1,5 @@
 import { createBunWebSocket } from 'hono/bun';
+import { readTextFile } from './io/read-text-file.ts';
 import type { Runtime } from './ports.ts';
 
 export function createBunRuntime() {
@@ -6,6 +7,7 @@ export function createBunRuntime() {
   const collator = new Intl.Collator('he', { numeric: true });
   const runtime: Runtime = {
     upgradeWebSocket,
+    readTextFile,
     compareMediaNames: (left, right) => collator.compare(left, right),
     async readStaticFile(path) {
       const file = Bun.file(path);

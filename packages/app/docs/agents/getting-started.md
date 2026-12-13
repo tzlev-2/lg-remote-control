@@ -53,6 +53,8 @@ curl -s "$BASE/api/tvs"
 
 ## All routes
 
+With the `ui` module enabled, `GET /api/pages` lists the saved `{ name, url }` entries for the web remote. Edit `PAGES_FILE` (default `data/pages.json`) to configure them. A missing file gives an empty list.
+
 <!-- generated:endpoints -->
 | Request | What it does |
 |---|---|
@@ -75,6 +77,7 @@ curl -s "$BASE/api/tvs"
 | `GET /api/players/{id}/events` | Follow the player state as Server-Sent Events. |
 | `GET /api/presets` | List the preset names. |
 | `GET /api/play-preset/{name}` | Toggle a preset: play it, or stop what is playing on its TV. |
+| `GET /api/pages` | List the saved pages available in the web remote. |
 | `GET /proxy` | Fetch a picture from a known device. |
 <!-- /generated -->
 

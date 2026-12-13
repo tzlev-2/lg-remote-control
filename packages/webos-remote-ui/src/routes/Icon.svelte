@@ -18,6 +18,7 @@
     screen: 'M3 5h18v11H3zM9 20h6M12 16v4',
     keyboard: 'M2.5 6h19v12h-19zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8',
     message: 'M4 5h16v11H10l-4 4v-4H4z',
+    page: 'M3 5h18v14H3zM3 9h18',
     next: 'M6 6v12l8-6zM18 6v12',
     previous: 'M18 6v12l-8-6zM6 6v12',
     stop: 'M7 7h10v10H7z',

@@ -47,6 +47,8 @@ const dir = await mkdtemp(join(tmpdir(), 'lg-remote-entry-'));
 const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII=', 'base64');
 const bundle = join(dir, 'release layout');
 const tvsFile = portable ? join(bundle, 'data', 'tvs.json') : join(dir, 'tvs.json');
+const pagesFile = join(dirname(tvsFile), 'pages.json');
+const savedPages = [{ name: 'Example', url: 'https://example.com' }];
 let app;
 let exited;
 let imageServer;
@@ -109,6 +111,7 @@ try {
   assert(tvAddress, 'The WebOS smoke fixture requires an existing private IPv4 interface.');
   await listen(tvHttps, 3001, tvAddress);
   await writeFile(tvsFile, JSON.stringify([{ name: 'Test display', ip: '127.0.0.1' }, { name: 'Session display', ip: tvAddress, 'client-key': 'smoke-key' }]));
+  await writeFile(pagesFile, JSON.stringify(savedPages));
   const reservation = createServer();
   const port = await listen(reservation);
   await close(reservation);
@@ -117,9 +120,11 @@ try {
     delete env.UI_DIR;
     delete env.TVS_FILE;
     delete env.PRESETS_FILE;
+    delete env.PAGES_FILE;
   } else {
     env.UI_DIR = uiDir;
     env.TVS_FILE = tvsFile;
+    env.PAGES_FILE = pagesFile;
   }
   app = spawn(executable, args, {
     cwd: portable ? dir : undefined,
@@ -133,6 +138,9 @@ try {
   const tvs = await waitForApp(base, app);
   assert.equal(tvs.status, 200);
   assert.match(await tvs.text(), /Test display/);
+  const pages = await fetch(`${base}/api/pages`);
+  assert.equal(pages.status, 200);
+  assert.deepEqual(await pages.json(), savedPages);
   const request = (path) => fetch(base + path, { signal: AbortSignal.timeout(12_000) });
 
   const index = await request('/');

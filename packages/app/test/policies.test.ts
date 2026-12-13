@@ -57,7 +57,8 @@ test('configuration resolves supplied and default paths with an injected resolve
   expect(readConfig({ MODULES: ' ui, wol, ', PORT: '0', DLNA_INTERFACES: '10.0.0.1, ', TVS_FILE: 'custom.json' }, 'root', resolve))
     .toEqual({
       modules: new Set(['ui', 'wol']), port: 0, interfaces: ['10.0.0.1'],
-      tvsFile: 'root/custom.json', presetsFile: 'root/data/presets.json', uiDir: 'root/packages/webos-remote-ui/build'
+      tvsFile: 'root/custom.json', presetsFile: 'root/data/presets.json', pagesFile: 'root/data/pages.json',
+      uiDir: 'root/packages/webos-remote-ui/build'
     });
   expect(readConfig({}, 'root', resolve).modules).toEqual(new Set(['ui', 'webos', 'wol', 'dlna', 'presets']));
   expect(() => readConfig({ MODULES: 'invalid' }, 'root', resolve)).toThrow();
