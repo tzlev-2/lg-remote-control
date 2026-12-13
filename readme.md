@@ -61,6 +61,12 @@
     ```
     השרת יאזין בדרך כלל בכתובת `http://localhost:3300`.
 
+### הפעלת הבינארי
+
+אפשר להוריד את `lg-remote-control-linux-x64.tar.gz` או את `lg-remote-control-windows-x64.zip` מ־[Releases](https://github.com/tzlev-2/lg-remote-control/releases) או מ־Artifacts בריצת [GitHub Actions](https://github.com/tzlev-2/lg-remote-control/actions/workflows/test.yml) על `main`. חלצו את הארכיון, הפעילו `./lg-remote-control` ב־Linux או `.\lg-remote-control.exe` ב־Windows ופתחו את [הממשק המקומי](http://localhost:3006).
+
+השאירו את `ui/` לצד הבינארי. את רשימת המסכים והגדרות הניגון אפשר לשמור ב־`data/tvs.json` וב־`data/presets.json` באותה תיקייה. בקובץ `README.txt` המצורף מופיעים ה־SHA ומשתני הסביבה `PORT`, `MODULES`, `TVS_FILE`, `PRESETS_FILE`, `UI_DIR` ו־`DLNA_INTERFACES`. נתיבים יחסיים במשתני הסביבה נפתרים מתיקיית הבינארי.
+
 ## שימוש בספריית `dlna.js` - גילוי התקנים
 
 הדרך העיקרית לגלות התקנים באמצעות ספריית `dlna.js` היא באמצעות הפונקציה `discoverSsdpDevices`.

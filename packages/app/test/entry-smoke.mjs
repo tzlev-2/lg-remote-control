@@ -1,19 +1,22 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpsServer } from 'node:https';
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import WebSocket, { WebSocketServer } from 'ws';
 
-const [command, ...args] = process.argv.slice(2);
+const portable = process.argv[2] === '--portable';
+const [command, ...args] = process.argv.slice(portable ? 3 : 2);
 assert(command, 'Pass the app command and its arguments to the smoke test.');
-const uiDir = fileURLToPath(new URL('../../webos-remote-ui/build/', import.meta.url));
-const asset = (await readdir(uiDir, { recursive: true })).find((path) => path.includes('/immutable/') && path.endsWith('.js'));
+const uiDir = portable ? join(dirname(resolve(command)), 'ui') : fileURLToPath(new URL('../../webos-remote-ui/build/', import.meta.url));
+const asset = (await readdir(uiDir, { recursive: true }))
+  .map((path) => path.split(sep).join('/'))
+  .find((path) => path.includes('/immutable/') && path.endsWith('.js'));
 assert(asset, 'Build the UI before running the smoke test.');
 
 async function listen(server, port = 0, host = '127.0.0.1') {
@@ -42,14 +45,20 @@ async function waitForApp(base, app) {
 
 const dir = await mkdtemp(join(tmpdir(), 'lg-remote-entry-'));
 const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII=', 'base64');
-const tvsFile = join(dir, 'tvs.json');
+const bundle = join(dir, 'release layout');
+const tvsFile = portable ? join(bundle, 'data', 'tvs.json') : join(dir, 'tvs.json');
 let app;
 let exited;
 let imageServer;
 let tvHttps;
 let tvServer;
 try {
-  await writeFile(tvsFile, JSON.stringify([{ name: 'Test display', ip: '127.0.0.1' }]));
+  const executable = portable ? join(bundle, basename(command)) : command;
+  if (portable) {
+    await mkdir(dirname(tvsFile), { recursive: true });
+    await copyFile(command, executable);
+    await cp(uiDir, join(bundle, 'ui'), { recursive: true });
+  }
   const key = join(dir, 'key.pem');
   const cert = join(dir, 'cert.pem');
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
@@ -103,9 +112,19 @@ try {
   const reservation = createServer();
   const port = await listen(reservation);
   await close(reservation);
-  app = spawn(command, args, {
+  const env = { ...process.env, PORT: String(port), MODULES: 'ui,webos' };
+  if (portable) {
+    delete env.UI_DIR;
+    delete env.TVS_FILE;
+    delete env.PRESETS_FILE;
+  } else {
+    env.UI_DIR = uiDir;
+    env.TVS_FILE = tvsFile;
+  }
+  app = spawn(executable, args, {
+    cwd: portable ? dir : undefined,
     stdio: 'inherit',
-    env: { ...process.env, PORT: String(port), MODULES: 'ui,webos', TVS_FILE: tvsFile, UI_DIR: uiDir }
+    env
   });
   exited = once(app, 'exit');
   // Surface spawn errors here even if startup is still retrying its HTTP probe.
@@ -204,6 +223,7 @@ try {
   } finally {
     socket.terminate();
   }
+  if (portable) console.log('Relocated binary loaded the bundled UI and adjacent TV configuration without path overrides.');
   console.log('Entry smoke passed: TV list, UI, manifest, immutable JS, missing asset, API description and guides, self-signed HTTPS image, WSS relay round trip, ping/pong, agent session (toast, button and pointer move), and WebSocket closes 1000/1008.');
 } finally {
   try {
