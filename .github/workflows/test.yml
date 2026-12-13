@@ -88,6 +88,9 @@ jobs:
           bun run scriptc build packages/app/src/main.node.ts -o .scriptc/lg-remote-control.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           (Get-Item .scriptc/lg-remote-control.exe).Length
+      - name: Trace the Windows compiler fallback
+        if: failure()
+        run: bun run scriptc build packages/app/src/main.node.ts --node-islands=off --emit=ir --print=diagnostics
       - name: Locate OpenSSL for the smoke test
         run: |
           if (-not (Get-Command openssl -ErrorAction SilentlyContinue)) {
