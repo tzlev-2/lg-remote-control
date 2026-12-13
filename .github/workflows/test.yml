@@ -43,10 +43,58 @@ jobs:
       matrix:
         include:
           - arch: x64
-            runner: ubuntu-latest
+            artifact: lg-remote-control-linux-x64
+            target: ''
           - arch: arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
+            artifact: scriptc-linux-arm64-cross-build
+            target: aarch64-linux-gnu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
+        if: matrix.arch == 'arm64'
+        with:
+          version: 0.16.0
+      - run: bun install --frozen-lockfile --linker hoisted
+      - run: bun run --cwd packages/app check:scriptc
+        env:
+          SCRIPTC_TARGET: ${{ matrix.target }}
+      - run: bun run --cwd packages/webos-remote-ui build
+      - name: Build the Linux entry
+        env:
+          SCRIPTC_TARGET: ${{ matrix.target }}
+        run: |
+          mkdir -p .scriptc
+          bun run scriptc build packages/app/src/main.node.ts -o .scriptc/lg-remote-control
+          wc -c .scriptc/lg-remote-control
+      - name: Smoke-test the native entry
+        if: matrix.arch == 'x64'
+        run: node packages/app/test/entry-smoke.mjs .scriptc/lg-remote-control
+      - name: Stage the Linux executable and UI
+        run: bash .github/scripts/stage-binary.sh .scriptc/lg-remote-control
+      - name: Smoke-test the relocated executable
+        if: matrix.arch == 'x64'
+        run: node packages/app/test/entry-smoke.mjs --portable .scriptc/bundle/lg-remote-control
+      - name: Package the Linux executable and UI
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          tar -czf ".scriptc/lg-remote-control-linux-$ARCH.tar.gz" -C .scriptc/bundle .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: .scriptc/lg-remote-control-linux-${{ matrix.arch }}.tar.gz
+          retention-days: ${{ matrix.arch == 'x64' && 90 || 1 }}
+          if-no-files-found: error
+  scriptc-linux-arm64-smoke:
+    needs: [scriptc]
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,30 +104,22 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile --linker hoisted
-      - run: bun run --cwd packages/app check:scriptc
-        if: matrix.arch == 'x64'
-      - name: Check scriptc coverage of the arm64 entry
-        if: matrix.arch == 'arm64'
-        run: timeout --kill-after=5s 120s bun run --cwd packages/app check:scriptc --coverage=reached
-      - run: bun run --cwd packages/webos-remote-ui build
-      - name: Build the native entry
+      - uses: actions/download-artifact@v4
+        with:
+          name: scriptc-linux-arm64-cross-build
+          path: .scriptc
+      - name: Smoke-test the extracted arm64 executable
         run: |
-          mkdir -p .scriptc
-          bun run scriptc build packages/app/src/main.node.ts -o .scriptc/lg-remote-control
-          wc -c .scriptc/lg-remote-control
-      - name: Smoke-test the native entry
-        run: node packages/app/test/entry-smoke.mjs .scriptc/lg-remote-control
-      - name: Package the Linux executable and UI
-        env:
-          ARCH: ${{ matrix.arch }}
-        run: |
-          bash .github/scripts/stage-binary.sh .scriptc/lg-remote-control
-          node packages/app/test/entry-smoke.mjs --portable .scriptc/bundle/lg-remote-control
-          tar -czf ".scriptc/lg-remote-control-linux-$ARCH.tar.gz" -C .scriptc/bundle .
+          mkdir -p .scriptc/bundle
+          tar -xzf .scriptc/lg-remote-control-linux-arm64.tar.gz -C .scriptc/bundle
+          cp -R .scriptc/bundle/ui packages/webos-remote-ui/build
+          node packages/app/test/entry-smoke.mjs .scriptc/bundle/lg-remote-control
+      - name: Smoke-test the relocated arm64 executable
+        run: node packages/app/test/entry-smoke.mjs --portable .scriptc/bundle/lg-remote-control
       - uses: actions/upload-artifact@v4
         with:
-          name: lg-remote-control-linux-${{ matrix.arch }}
-          path: .scriptc/lg-remote-control-linux-${{ matrix.arch }}.tar.gz
+          name: lg-remote-control-linux-arm64
+          path: .scriptc/lg-remote-control-linux-arm64.tar.gz
           retention-days: 90
           if-no-files-found: error
   scriptc-windows-build:
@@ -153,7 +193,7 @@ jobs:
           if-no-files-found: error
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/feat/binary-platforms'
-    needs: [scriptc, scriptc-windows-smoke]
+    needs: [scriptc, scriptc-linux-arm64-smoke, scriptc-windows-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write
