@@ -28,8 +28,9 @@ cmd '{"action":"click"}'
 
 ## What you cannot see
 
-- **The pointer is not in screenshots.** The `screenshot` command captures the picture without it (measured on webOS 7; research on other LG models found that the pointer is drawn on a separate layer that screen capture leaves out). Do not expect to find it in the image.
-- **It hides when idle.** After a few seconds without movement the TV hides the pointer. When it comes back it seems to be at the centre of the screen; this was observed, not confirmed.
+- **The pointer is on the TV, but not in screenshots.** The TV draws it on the screen, and the `screenshot` command captures the picture without it. On webOS 7 a camera pointed at the TV saw the pointer follow `move` steps, while screenshots taken at the same moments did not show it. Research on other LG models found that the pointer is drawn on a separate layer that screen capture leaves out. Do not expect to find it in the image.
+- **It hides when idle.** After a few seconds without movement the TV hides the pointer, and the next move seems to start again from the centre of the screen. A camera check agreed with this, but the centre itself was not in view.
+- **A move wakes the screen.** When the TV is on with its screen turned off, a `move` turns the picture back on.
 - **Arrow keys switch modes.** According to LG, pressing an arrow switches the TV from pointer mode to focus navigation and hides the pointer. The next `move` brings it back.
 
 ## Working without seeing it
