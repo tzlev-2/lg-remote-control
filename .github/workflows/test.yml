@@ -56,7 +56,16 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile --linker hoisted
-      - run: bun run --cwd packages/app check:scriptc
+      - name: Probe the arm64 compiler
+        if: matrix.arch == 'arm64'
+        run: |
+          uname -m
+          file -L node_modules/.bin/scriptc
+          timeout --kill-after=5s 20s bun run scriptc --version
+          mkdir -p .scriptc
+          printf 'console.log("arm64 probe");\n' > .scriptc/probe.ts
+          timeout --kill-after=5s 45s bun run scriptc coverage .scriptc/probe.ts --fail-on=blockers
+      - run: timeout --kill-after=5s 120s bun run --cwd packages/app check:scriptc
       - run: bun run --cwd packages/webos-remote-ui build
       - name: Build the native entry
         run: |
