@@ -131,6 +131,40 @@ test('חיבור שנפל מתחדש לבד', async ({ page }) => {
   await expect.poll(() => log(page)).toContain('HOME');
 });
 
+test('שליטה בסמן: גרירה על התמונה מזיזה, הקשה לוחצת, וגלגלת גוללת', async ({ page }) => {
+  await living(page).click();
+  await connected(page);
+  await page.getByRole('button', { name: 'צפייה במסך' }).click();
+  const figure = page.locator('figure');
+  await expect(figure.getByRole('img')).toBeVisible();
+  await mock(page, { log: [] });
+  const box = (await figure.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 - 20, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  expect(await log(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'שליטה בסמן' }).click();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 - 20, { steps: 4 });
+  await page.mouse.up();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 100);
+  await expect.poll(async () => (await log(page)).some((line) => line.startsWith('type:scroll'))).toBe(true);
+  const lines = await log(page);
+  const moves = lines.filter((line) => line.startsWith('type:move')).map((line) => line.match(/dx:(-?\d+)\ndy:(-?\d+)/)!.slice(1).map(Number));
+  const sum = moves.reduce(([x, y], [dx, dy]) => [x + dx, y + dy], [0, 0]);
+  const scale = 1280 / box.width;
+  expect(Math.abs(sum[0] - 40 * scale)).toBeLessThanOrEqual(2);
+  expect(Math.abs(sum[1] + 20 * scale)).toBeLessThanOrEqual(2);
+  expect(lines.filter((line) => line === 'type:click\n\n')).toHaveLength(1);
+  expect(lines.indexOf('type:click\n\n')).toBeGreaterThan(lines.findLastIndex((line) => line.startsWith('type:move')));
+  expect(lines.find((line) => line.startsWith('type:scroll'))).toBe('type:scroll\ndx:0\ndy:20\n\n');
+});
+
 test('ערוץ כפתורים שנפל נפתח בלחיצה הבאה, בלי להתחבר מחדש', async ({ page }) => {
   await living(page).click();
   await connected(page);

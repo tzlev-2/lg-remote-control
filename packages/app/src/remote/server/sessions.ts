@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { parseCommand } from '../core/command.ts';
 import { SessionError, type Sessions } from '../io/sessions.ts';
+import { readJson } from '../../http/index.ts';
 
 /** API לסוכנים: פותחים חיבור למסך, שולחים פקודות עם מזהה הסשן, וסוגרים. */
 export function sessionRoutes(sessions: Sessions) {
@@ -19,8 +20,7 @@ export function sessionRoutes(sessions: Sessions) {
       }
     })
     .post('/api/sessions/:sid', async (c) => {
-      // c.req.json() של Hono נשבר בבינארי של scriptc: Object.keys({})[0] מחזיר undefined במקום שמוצהר כמחרוזת.
-      const command = parseCommand(await c.req.raw.json().catch(() => undefined));
+      const command = parseCommand(await readJson(c.req.raw));
       if (command.kind === 'error') return c.json({ error: command.message }, 400);
       try {
         const result = await sessions.run(c.req.param('sid'), command);

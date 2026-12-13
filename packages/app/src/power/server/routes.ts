@@ -3,10 +3,11 @@ import { Hono } from 'hono';
 import { waitAwake } from 'wake-on-lan';
 import { parseWake } from '../core/wake.ts';
 import type { Power } from '../ports.ts';
+import { readJson } from '../../http/index.ts';
 
 export function wol(power: Power, isPrivateIp: (ip: string) => boolean) {
   return new Hono().post('/api/wake', async (c) => {
-    const body = await c.req.json().catch(() => ({}));
+    const body = (await readJson(c.req.raw)) ?? {};
     const request = parseWake(body, isPrivateIp);
     if (request.kind === 'invalid') return c.json({ status: 'error', message: request.message }, 400);
     if (request.kind === 'wake') {

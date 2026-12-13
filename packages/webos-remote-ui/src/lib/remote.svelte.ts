@@ -6,6 +6,9 @@ import { t } from './texts';
 import { clearLastTv, fetchTvList, loadLastTv, saveLastTv, type Tv } from './tv-list';
 import { wakeService } from './wake-service';
 
+/** צעד גדול מזה נבלע במסך. מה שמעבר לו נשלח בתמונה הבאה של הדפדפן, צעד אחד בכל פעם. */
+const MAX_POINTER_STEP = 64;
+
 export type Phase = keyof typeof t.status;
 
 /** Cloudflare סוגר WebSocket שקט אחרי כ־100 שניות. */
@@ -37,6 +40,8 @@ class RemoteState {
   #remote: TvConnection | null = null;
   #connecting: AbortController | null = null;
   #poweringOff: TvConnection | null = null;
+  #pending = { dx: 0, dy: 0, sx: 0, sy: 0 };
+  #pointerFrame = 0;
   /** עולה בכל התחלה חדשה; תוצאה של ניסיון ישן נזרקת. */
   #run = 0;
   #keepAlive: ReturnType<typeof setInterval> | undefined;
@@ -165,6 +170,25 @@ class RemoteState {
     return ok;
   }
 
+  /** מזיז את הסמן. הזזות שמגיעות באותה תמונה של הדפדפן נשלחות בהודעה אחת. */
+  move(dx: number, dy: number) {
+    this.#pending.dx += dx;
+    this.#pending.dy += dy;
+    this.#schedulePointer();
+  }
+
+  scroll(dx: number, dy: number) {
+    this.#pending.sx += dx;
+    this.#pending.sy += dy;
+    this.#schedulePointer();
+  }
+
+  /** לוחץ במקום שבו הסמן נמצא, אחרי ההזזות שעוד לא נשלחו. */
+  click() {
+    this.#flushPointer();
+    return this.#act((remote) => remote.click());
+  }
+
   /** כתובת של צילום מסך עדכני. נזרקת שגיאה אם המסך לא החזיר תמונה. */
   async screenshot(): Promise<string> {
     if (!this.#remote) throw new Error('not connected');
@@ -198,6 +222,7 @@ class RemoteState {
   #reset(phase: Phase): number {
     clearInterval(this.#keepAlive);
     clearTimeout(this.#volumeTimer);
+    this.#clearPointer();
     this.#dispose();
     this.volume = null;
     this.muted = false;
@@ -262,6 +287,33 @@ class RemoteState {
     if (run !== this.#run || !listed) return;
     this.selected = listed;
     saveLastTv(listed);
+  }
+
+  #schedulePointer() {
+    this.#pointerFrame ||= requestAnimationFrame(() => {
+      this.#pointerFrame = 0;
+      this.#flushPointer();
+    });
+  }
+
+  /** שולח צעד אחד ממה שהצטבר. מה שמעבר ל־±64 נשלח בתמונה הבאה, והשבר נשמר להזזה הבאה. */
+  #flushPointer() {
+    const pending = this.#pending;
+    const take = (value: number) => Math.max(-MAX_POINTER_STEP, Math.min(MAX_POINTER_STEP, Math.trunc(value)));
+    const [dx, dy, sx, sy] = [take(pending.dx), take(pending.dy), take(pending.sx), take(pending.sy)];
+    pending.dx -= dx;
+    pending.dy -= dy;
+    pending.sx -= sx;
+    pending.sy -= sy;
+    if (dx || dy) void this.#act((remote) => remote.move(dx, dy));
+    if (sx || sy) void this.#act((remote) => remote.scroll(sx, sy));
+    if ([pending.dx, pending.dy, pending.sx, pending.sy].some((value) => Math.abs(value) >= 1)) this.#schedulePointer();
+  }
+
+  #clearPointer() {
+    cancelAnimationFrame(this.#pointerFrame);
+    this.#pointerFrame = 0;
+    this.#pending = { dx: 0, dy: 0, sx: 0, sy: 0 };
   }
 
   async #act(action: (remote: TvConnection) => Promise<unknown>): Promise<boolean> {

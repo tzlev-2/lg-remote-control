@@ -177,8 +177,10 @@ try {
   assert.deepEqual(toasts, ['smoke']);
   const press = await json(`/api/sessions/${session}`, 'POST', { action: 'press', name: 'HOME' });
   assert.deepEqual(await press.json(), { ok: true });
-  for (let attempt = 0; attempt < 50 && !buttons.length; attempt++) await delay(20);
-  assert.deepEqual(buttons, ['type:button\nname:HOME\n\n']);
+  const move = await json(`/api/sessions/${session}`, 'POST', { action: 'move', dx: 10, dy: -4 });
+  assert.deepEqual(await move.json(), { ok: true });
+  for (let attempt = 0; attempt < 50 && buttons.length < 2; attempt++) await delay(20);
+  assert.deepEqual(buttons, ['type:button\nname:HOME\n\n', 'type:move\ndx:10\ndy:-4\ndown:0\n\n']);
   assert.equal((await json(`/api/sessions/${session}`, 'DELETE')).status, 200);
 
   const socket = new WebSocket(`ws://127.0.0.1:${port}/ws?targetUrl=invalid`, { handshakeTimeout: 5000 });
@@ -189,7 +191,7 @@ try {
   } finally {
     socket.terminate();
   }
-  console.log('Entry smoke passed: TV list, UI, manifest, immutable JS, missing asset, self-signed HTTPS image, WSS relay round trip, ping/pong, agent session (toast and button), and WebSocket closes 1000/1008.');
+  console.log('Entry smoke passed: TV list, UI, manifest, immutable JS, missing asset, self-signed HTTPS image, WSS relay round trip, ping/pong, agent session (toast, button and pointer move), and WebSocket closes 1000/1008.');
 } finally {
   try {
     if (app && app.exitCode === null && app.signalCode === null) app.kill();
