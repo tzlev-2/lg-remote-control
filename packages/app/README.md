@@ -59,69 +59,22 @@ node packages/app/dist/main.node.mjs
 
 ## API לסוכנים ולסקריפטים
 
-כל מה שהשלט בדפדפן עושה זמין גם ב־HTTP עם JSON. הדוגמאות מניחות `BASE=http://<השרת>:3005`.
+כל מה שהשלט בדפדפן עושה זמין גם ב־HTTP עם JSON. התיעוד באנגלית, ומקורו אחד: כל תחום מתאר את הנתיבים שלו ב־`src/<תחום>/core/api-doc.ts`, ליד הקוד שמטפל בהם.
 
-### ניגון, הדלקה ופריסטים
-
-| בקשה | מה עושה |
+| מה | איפה |
 |---|---|
-| `GET /api/tvs` | המסכים. ה־`id` של כל מסך משמש בשאר הנתיבים |
-| `POST /api/wake` עם `{"macAddress":"…","ipAddress":"…","broadcast":"…"}` | מדליק מסך ומחכה עד 45 שניות שיענה. מחזיר `{"status":"awake"}` או `offline`. הערכים נמצאים ב־`/api/tvs` (`mac-address`, ‏`wol_broadcast`) |
-| `GET /api/media`, ‏`GET /api/media/:id/items?folder=…` | שרתי המדיה ותוכן תיקייה. בלי `folder` מקבלים את השורש |
-| `POST /api/players/:id` עם `{"action":"play","server":"…","folder":"…"}` | מנגן תיקייה במסך. פעולות נוספות: `add`, ‏`pause`, ‏`resume`, ‏`stop`, ‏`next`, ‏`previous`, ‏`seek` (`seconds`), ‏`jump`, ‏`remove`, ‏`move`, ‏`clear`, ‏`cancel` |
-| `GET /api/players/:id/events` | מצב הניגון כזרם SSE |
-| `GET /api/presets`, ‏`GET /api/play-preset/:name` | הפריסטים. קריאה לפריסט מפעילה אותו, או עוצרת אם כבר מתנגן |
+| מפרט OpenAPI 3.1 של הנתיבים הפעילים | `GET /api/openapi.json` |
+| אינדקס המדריכים לסוכנים | `GET /llms.txt` |
+| מדריך אחד, ב־Markdown | `GET /api/docs/<name>`. המקור: [`docs/agents/`](docs/agents/getting-started.md) |
+| מיומנות (skill) לסוכנים | [`skills/lg-tv-remote/SKILL.md`](../../skills/lg-tv-remote/SKILL.md) |
 
-### שלט: סשן לכל חיבור
-
-פותחים חיבור למסך ומקבלים מזהה סשן. כל פקודה נשלחת עם המזהה, ובסוף סוגרים. חיבור שלא השתמשו בו 5 דקות נסגר לבד. אפשר עד 4 חיבורים לכל מסך.
+טבלאות העיון במדריכים ובמיומנות נבנות מהמפרט. אחרי שינוי בתיאור של נתיב, או במדריך, מריצים:
 
 ```bash
-S=$(curl -s -X POST "$BASE/api/tvs/Turciz-Basement/sessions" | jq -r .session)
-curl -s -X POST "$BASE/api/sessions/$S" -H 'content-type: application/json' -d '{"action":"toast","message":"שלום"}'
-curl -s -X POST "$BASE/api/sessions/$S" -H 'content-type: application/json' -d '{"action":"press","name":"HOME"}'
-curl -s -X POST "$BASE/api/sessions/$S" -H 'content-type: application/json' -d '{"action":"screenshot"}'   # מחזיר url לתמונה בשרת
-curl -s -X DELETE "$BASE/api/sessions/$S"
+bun run --cwd packages/app docs:agents
 ```
 
-| בקשה | תשובה |
-|---|---|
-| `POST /api/tvs/:id/sessions` | ‏201 עם `{"session":"…","tv":"…","expiresIn":300}` |
-| `POST /api/sessions/:sid` עם `{"action":…}` | `{"ok":true}`, ולפעמים תוצאה |
-| `DELETE /api/sessions/:sid` | `{"ok":true}` |
-| `GET /api/sessions` | הסשנים הפתוחים |
-
-| `action` | שדות | תוצאה |
-|---|---|---|
-| `press` | `name`: ‏`HOME`, ‏`BACK`, ‏`UP`, ‏`DOWN`, ‏`LEFT`, ‏`RIGHT`, ‏`ENTER`, ‏`EXIT`, ‏`MENU` ועוד | |
-| `move`, ‏`scroll` | `dx`, ‏`dy`: מספרים בין ‎-64 ל־64, יחסית למיקום הנוכחי. ‏x חיובי ימינה ו־y חיובי מטה | צעד אחד של הסמן או של גלילה. צעד גדול יותר נבלע במסך, ולכן הזזה ארוכה היא כמה בקשות. אחרי כמה שניות בלי תנועה הסמן נעלם, וכנראה חוזר למרכז המסך |
-| `click` | | לחיצה במקום שבו הסמן נמצא |
-| `volume` | | `volume`, ‏`muted` |
-| `setVolume` | `volume` (0–100) | |
-| `volumeUp`, ‏`volumeDown` | | |
-| `mute` | `mute`: ‏`true` או `false` | |
-| `media` | `media`: ‏`play`, ‏`pause`, ‏`stop`, ‏`rewind`, ‏`fastForward` | |
-| `launch` | `id` של אפליקציה, ‏`contentId` ו־`params` לא חובה | |
-| `closeApp` | `id` | |
-| `foregroundApp` | | `payload.appId` הוא האפליקציה הפתוחה |
-| `listApps` | | `apps`: ‏`id` ו־`title` |
-| `text`, ‏`enter`, ‏`delete` | `text` (ל־`text`) | הקלדה בשדה פתוח במסך |
-| `toast` | `message` | הודעה קצרה על המסך |
-| `screenshot` | | `imageUri` במסך, ו־`url` דרך השרת (`/proxy?url=…`) |
-| `turnOff` | | כיבוי. הסשן נסגר |
-| `call` | `uri` שמתחיל ב־`ssap://`, ‏`payload` לא חובה | `payload`: התשובה של המסך כמו שהיא |
-
-שגיאות מחזירות `{"error":"…"}`:
-
-| קוד | מתי |
-|---|---|
-| 400 | גוף בקשה או פקודה לא תקינים |
-| 404 | המסך או הסשן לא נמצאו |
-| 409 | המסך לא צומד, או שהמפתח השמור לא התקבל. צימוד נעשה פעם אחת מהשלט בדפדפן, ליד המסך |
-| 410 | הסשן נסגר: אחרי 5 דקות בלי שימוש, או כי המסך סגר את החיבור. פותחים חדש |
-| 429 | כבר פתוחים 4 חיבורים למסך |
-| 502 | המסך סירב לפקודה |
-| 504 | המסך לא ענה. בפתיחה זה לרוב מסך כבוי: מדליקים ב־`/api/wake` |
+הפקודה ממלאת את הטבלאות ומטמיעה את המדריכים בשרת (`src/api/core/guides.generated.ts`). הבדיקות נכשלות אם משהו לא עודכן, אם נתיב רשום בשרת בלי תיאור, או אם דוגמה במפרט נדחית על ידי הקוד.
 
 ## בדיקת גבולות הקוד
 

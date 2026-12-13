@@ -3,11 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { "./contract": "./src/contract/index.ts" },
+  "exports": {
+    "./contract": "./src/contract/index.ts"
+  },
   "scripts": {
     "start": "bun src/main.bun.ts",
     "check": "tsc -p tsconfig.json",
     "check:scriptc": "scriptc coverage src/main.node.ts --fail-on=blockers",
+    "docs:agents": "bun scripts/agent-docs.ts",
     "lint:deps": "depcruise --config .dependency-cruiser.mjs src",
     "test": "bun test"
   },
@@ -20,6 +23,7 @@
     "wake-on-lan": "workspace:*"
   },
   "devDependencies": {
+    "@apidevtools/swagger-parser": "^13.1.0",
     "@types/bun": "^1.2.14",
     "@types/ws": "^8.18.1",
     "dependency-cruiser": "^16.10.4",

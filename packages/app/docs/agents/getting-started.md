@@ -1,0 +1,83 @@
+# Getting started
+
+What this server does, how to find the TVs, and which guide to read for each task. Read this first.
+
+The server controls LG webOS TVs on its local network and plays music from DLNA media servers on them. Everything the web remote does is available over HTTP with JSON. The commands act on real TVs that people may be watching: change the volume, power or apps only when you were asked to.
+
+## The address
+
+Every example uses `BASE`, the address of the server, for example:
+
+```bash
+BASE=http://192.168.1.10:3005
+```
+
+The port is whatever the server was started with (`PORT`; the default is 3006). Ask for the address if you do not have it.
+
+## Find the TVs
+
+```bash
+curl -s "$BASE/api/tvs"
+```
+
+```json
+{
+  "tvs": [{ "id": "Basement", "name": "Basement", "label": "Basement TV", "ip": "192.168.1.41", "mac-address": "AA:BB:CC:DD:EE:FF", "wol_broadcast": "192.168.1.255" }],
+  "found": [],
+  "music": true,
+  "remote": true
+}
+```
+
+- `id` is what every other route takes. Put it in the path URL-encoded: an id may contain spaces or colons.
+- `music: true` means the playback routes are on; `remote: true` means the remote-control routes are on. A feature that is off answers 404.
+- An entry with `dlnaOnly: true` is a DLNA player that is not saved: it can play music, but it has no remote control.
+- `found` lists LG TVs on the network that are not saved yet. They need pairing from the web remote, by a person next to the TV.
+
+## Rules that apply everywhere
+
+- **JSON in, JSON out.** Send `content-type: application/json` with every body.
+- **Errors** are `{"error": "…"}` with a status code. The messages are in Hebrew, so decide by the status code. `POST /api/wake` is the exception: it answers `{"status": "error", "message": "…"}`.
+- **No authentication.** The server trusts whoever reaches it.
+- **One request at a time per TV.** Wait for each answer before sending the next command; the TV carries them out in the order they arrive.
+
+## Which guide
+
+| Task | Guide |
+|---|---|
+| Press buttons, type text, open apps, change the volume | [Remote-control sessions](remote-sessions.md) |
+| Move the pointer and click | [The pointer](pointer.md) |
+| See what is on the screen | [Screenshots](screenshots.md) |
+| Turn a TV on, play music, follow what is playing | [Playing music](playback.md) |
+| Something failed | [Troubleshooting](troubleshooting.md) |
+
+## All routes
+
+<!-- generated:endpoints -->
+| Request | What it does |
+|---|---|
+| `GET /api/openapi.json` | The OpenAPI description of this API. |
+| `GET /llms.txt` | Index of the guides, for agents. |
+| `GET /api/docs` | List the guides. |
+| `GET /api/docs/{name}` | Read one guide. |
+| `GET /api/tvs` | List the TVs. |
+| `POST /api/tvs` | Add a TV by its IP address. |
+| `PATCH /api/tvs/{id}` | Rename a TV or move it in the list. |
+| `DELETE /api/tvs/{id}` | Remove a TV from the list. |
+| `GET /api/sessions` | List open sessions. |
+| `POST /api/tvs/{id}/sessions` | Open a remote-control session to a TV. |
+| `POST /api/sessions/{sid}` | Send one command to the TV. |
+| `DELETE /api/sessions/{sid}` | Close a session. |
+| `POST /api/wake` | Turn a TV on and wait until it answers. |
+| `GET /api/media` | List the media servers. |
+| `GET /api/media/{id}/items` | List what is inside a folder. |
+| `POST /api/players/{id}` | Play, queue or control music on a TV. |
+| `GET /api/players/{id}/events` | Follow the player state as Server-Sent Events. |
+| `GET /api/presets` | List the preset names. |
+| `GET /api/play-preset/{name}` | Toggle a preset: play it, or stop what is playing on its TV. |
+| `GET /proxy` | Fetch a picture from a known device. |
+<!-- /generated -->
+
+## The exact reference
+
+`GET /api/openapi.json` is the OpenAPI 3.1 description of every route that is on in this server, with every field, limit, answer and status code. `GET /llms.txt` lists these guides, and `GET /api/docs/<name>` serves each one as Markdown.
