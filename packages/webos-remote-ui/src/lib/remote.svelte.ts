@@ -1,3 +1,4 @@
+import { pageUrl } from 'app/contract';
 import { browserWebSocket, connect, RefusedError, UnreachableError, type Tv as TvConnection } from 'lg-webos-remote/browser';
 import { readMessage, type Payload } from 'lg-webos-remote/core';
 import { resolveProxyPath, resolveWebSocketUrl } from './env';
@@ -8,6 +9,7 @@ import { wakeService } from './wake-service';
 
 /** צעד גדול מזה נבלע במסך. מה שמעבר לו נשלח בתמונה הבאה של הדפדפן, צעד אחד בכל פעם. */
 const MAX_POINTER_STEP = 64;
+const BROWSER_APP_ID = 'com.webos.app.browser';
 
 export type Phase = keyof typeof t.status;
 
@@ -60,10 +62,14 @@ class RemoteState {
   #pending = { dx: 0, dy: 0, sx: 0, sy: 0 };
   #pointerFrame = 0;
   /** עולה בכל התחלה חדשה; תוצאה של ניסיון ישן נזרקת. */
-  #run = 0;
+  #run = $state(0);
   #keepAlive: ReturnType<typeof setInterval> | undefined;
   #noticeTimer: ReturnType<typeof setTimeout> | undefined;
   #volumeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  get connectionId() {
+    return this.phase === 'connected' ? this.#run : null;
+  }
 
   async loadList() {
     this.listFailed = false;
@@ -205,6 +211,28 @@ class RemoteState {
 
   launch(id: string, params?: Payload) {
     return this.#act((remote) => remote.launch(id, params === undefined ? undefined : { params }));
+  }
+
+  async openPage(url: string, signal?: AbortSignal): Promise<'opened' | 'invalid' | 'unavailable' | 'failed' | 'disconnected' | 'cancelled'> {
+    if (signal?.aborted) return 'cancelled';
+    const target = pageUrl(url);
+    if (!target) return 'invalid';
+    const remote = this.#remote;
+    if (!remote || this.phase !== 'connected') return 'disconnected';
+    try {
+      const apps = await remote.listApps();
+      if (signal?.aborted) return 'cancelled';
+      if (remote !== this.#remote) return 'disconnected';
+      if (!apps.some((app) => app?.id === BROWSER_APP_ID)) return 'unavailable';
+      await remote.launch(BROWSER_APP_ID, { params: { target } });
+      return remote === this.#remote ? 'opened' : 'disconnected';
+    } catch {
+      return remote === this.#remote ? 'failed' : 'disconnected';
+    }
+  }
+
+  closePage() {
+    return this.#act((remote) => remote.closeApp(BROWSER_APP_ID));
   }
 
   async foregroundAppId(): Promise<string | null> {

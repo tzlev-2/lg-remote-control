@@ -8,7 +8,8 @@ const initialApps = [
   { id: 'example.photos', title: 'Photos', icon: 'http://192.0.2.42/icons/broken.png' }
 ];
 const appDefaults = { music: true, apps: initialApps, appsDelay: 0, appsFailed: false, foregroundAppId: 'example.video' };
-const tv = { on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false, ...appDefaults };
+const pagesDefaults = { pages: [{ name: 'Example', url: 'https://example.com/saved' }], pagesFailed: false };
+const tv = { on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false, ...appDefaults, ...pagesDefaults };
 const songs = ['לכה דודי', 'שלום עליכם', 'מנוחה ושמחה', 'יום זה לישראל'];
 const sockets = new Set<Bun.ServerWebSocket<{ target: string }>>();
 
@@ -35,7 +36,7 @@ Bun.serve<{ target: string }, never>({
         delete body.dropButtons;
         if (body.reset) {
           list = [...initial];
-          Object.assign(tv, appDefaults);
+          Object.assign(tv, appDefaults, pagesDefaults);
         }
         delete body.reset;
         Object.assign(tv, body);
@@ -83,6 +84,9 @@ Bun.serve<{ target: string }, never>({
       if (tv.paired) tvs.push({ id: fresh.name, ...fresh, 'mac-address': 'AA:BB:CC:00:00:44' });
       const found = tv.found && !tv.paired ? [{ id: 'uuid:lg', ...fresh }] : [];
       return Response.json({ music: tv.music, remote: true, found, tvs: [...tvs, { id: 'uuid:kodi', name: 'Kodi', ip: '10.0.0.50', dlnaOnly: true }] });
+    }
+    if (url.pathname === '/api/pages') {
+      return tv.pagesFailed ? Response.json({ error: 'invalid file' }, { status: 500 }) : Response.json(tv.pages);
     }
     if (url.pathname === '/api/media') return Response.json([{ id: 'nas', name: 'סרטונים' }]);
     if (url.pathname === '/api/media/nas/items') {
@@ -177,7 +181,7 @@ Bun.serve<{ target: string }, never>({
         return;
       }
       const uri = message.uri.replace('ssap://', '');
-      if (uri === 'system.launcher/launch') {
+      if (uri === 'system.launcher/launch' || uri === 'system.launcher/close') {
         tv.log.push(`${uri} ${JSON.stringify(message.payload)}`);
         return reply({ type: 'response', payload: { returnValue: true } });
       }
@@ -187,7 +191,10 @@ Bun.serve<{ target: string }, never>({
         const send = () => {
           if (ws.readyState === WebSocket.OPEN) reply({ type: 'response', payload });
         };
-        if (tv.appsDelay) setTimeout(send, tv.appsDelay);
+        if (tv.appsDelay) setTimeout(() => {
+          send();
+          tv.log.push('listApps settled');
+        }, tv.appsDelay);
         else send();
         return;
       }

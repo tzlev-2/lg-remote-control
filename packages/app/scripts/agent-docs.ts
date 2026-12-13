@@ -22,7 +22,7 @@ const embedded = join(app, 'src/api/core/guides.generated.ts');
 /** The order of the guides in `/llms.txt` and `/api/docs`. */
 export const GUIDE_ORDER = ['getting-started', 'remote-sessions', 'pointer', 'screenshots', 'playback', 'troubleshooting'];
 
-export const fullDocument = () => buildDocument(apiSections({ remote: true, power: true, music: true, presets: true }));
+export const fullDocument = () => buildDocument(apiSections({ remote: true, power: true, music: true, presets: true, ui: true }));
 
 /** Every generated file, by path, with the content it should have. */
 export async function render(): Promise<Map<string, string>> {
