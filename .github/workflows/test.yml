@@ -1,7 +1,7 @@
 name: test
 on:
   push:
-    branches: [main]
+    branches: [main, feat/binary-artifacts]
   pull_request:
 permissions:
   contents: read
@@ -55,3 +55,17 @@ jobs:
           wc -c .scriptc/lg-remote-control
       - name: Smoke-test the native entry
         run: node packages/app/test/entry-smoke.mjs .scriptc/lg-remote-control
+      - name: Measure the original executable after relocation
+        run: |
+          bundle=$(mktemp -d)
+          mkdir -p "$bundle/release layout/ui" "$bundle/release layout/data" "$bundle/working"
+          cp .scriptc/lg-remote-control "$bundle/release layout/"
+          cp -a packages/webos-remote-ui/build/. "$bundle/release layout/ui/"
+          printf '%s\n' '[{"name":"Relocated display","ip":"127.0.0.1"}]' > "$bundle/release layout/data/tvs.json"
+          cd "$bundle/working"
+          env -u UI_DIR -u TVS_FILE -u PRESETS_FILE PORT=33006 MODULES=ui,webos "$bundle/release layout/lg-remote-control" > "$bundle/server.log" 2>&1 &
+          app=$!
+          trap 'kill "$app" 2>/dev/null || true; wait "$app" 2>/dev/null || true; rm -rf "$bundle"' EXIT
+          curl --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:33006/api/tvs
+          curl --silent --show-error --output /dev/null --write-out 'GET / returned %{http_code}\n' http://127.0.0.1:33006/
+          cat "$bundle/server.log"
