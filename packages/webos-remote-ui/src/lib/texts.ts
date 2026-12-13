@@ -70,8 +70,14 @@ export const t = {
 
   tabs: 'מה להציג',
   tabRemote: 'שלט',
+  tabApps: 'אפליקציות',
   tabMusic: 'שירים',
   tabQueue: 'תור',
+
+  appsLoading: 'טוען אפליקציות מהמסך',
+  appsFailed: 'רשימת האפליקציות לא נטענה.',
+  appsEmpty: 'המסך לא החזיר אפליקציות.',
+  appForeground: 'פתוחה במסך',
 
   servers: 'מקורות',
   noServers: 'לא נמצא שרת מדיה ברשת.',

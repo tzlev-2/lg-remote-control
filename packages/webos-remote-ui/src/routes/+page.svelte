@@ -5,6 +5,7 @@
   import { music } from '$lib/music.svelte';
   import { remote } from '$lib/remote.svelte';
   import { t } from '$lib/texts';
+  import AppsView from './AppsView.svelte';
   import Icon from './Icon.svelte';
   import KeyboardSheet from './KeyboardSheet.svelte';
   import MediaBrowser from './MediaBrowser.svelte';
@@ -22,14 +23,18 @@
   let showScreen = $state(false);
   const connected = $derived(remote.phase === 'connected');
   const musicTv = $derived(remote.music && remote.selected ? remote.selected.id : null);
-  type Tab = 'remote' | 'music' | 'queue';
-  const labels: Record<Tab, string> = { remote: t.tabRemote, music: t.tabMusic, queue: t.tabQueue };
-  const order: Tab[] = ['remote', 'music', 'queue'];
+  type Tab = 'remote' | 'apps' | 'music' | 'queue';
+  const labels: Record<Tab, string> = { remote: t.tabRemote, apps: t.tabApps, music: t.tabMusic, queue: t.tabQueue };
+  const order: Tab[] = ['remote', 'apps', 'music', 'queue'];
   let chosen = $state<Tab>('remote');
   const noRemote = $derived(!!remote.selected?.dlnaOnly);
+  const tabs = $derived(order.filter((id) => {
+    if (id === 'remote') return !noRemote;
+    if (id === 'apps') return connected;
+    return !!musicTv;
+  }));
   const tab = $derived.by((): Tab => {
-    if (!musicTv) return 'remote';
-    return noRemote && chosen === 'remote' ? 'music' : chosen;
+    return tabs.includes(chosen) ? chosen : tabs[0] ?? 'remote';
   });
 
   $effect(() => music.follow(musicTv));
@@ -69,18 +74,16 @@
     <header>
       <h1>{t.title}</h1>
       <TvPicker onsettings={() => pushState('', { settings: true })} />
-      {#if musicTv}
+      {#if tabs.length > 1}
         <div class="tabs" role="group" aria-label={t.tabs}>
-          {#each order as id (id)}
-            {#if id !== 'remote' || !noRemote}
-              <button type="button" aria-pressed={tab === id} onclick={() => (chosen = id)}>
-                {labels[id]}{id === 'queue' && music.player.entries.length ? ` (${music.player.entries.length})` : ''}
-              </button>
-            {/if}
+          {#each tabs as id (id)}
+            <button type="button" aria-pressed={tab === id} onclick={() => (chosen = id)}>
+              {labels[id]}{id === 'queue' && music.player.entries.length ? ` (${music.player.entries.length})` : ''}
+            </button>
           {/each}
         </div>
       {/if}
-      {#if connected && tab === 'remote'}
+      {#if connected && (tab === 'remote' || tab === 'apps')}
         <div class="bar">
           <span class="status">{t.status.connected}</span>
           <button type="button" class="leave" onclick={() => remote.disconnect()}>{t.disconnect}</button>
@@ -93,6 +96,10 @@
       <MediaBrowser />
     {:else if tab === 'queue'}
       <QueueView />
+    {:else if tab === 'apps'}
+      {#key remote.selected?.ip}
+        <AppsView />
+      {/key}
     {:else if connected}
       {#if showScreen}
         <div class="screen"><ScreenView /></div>
@@ -153,7 +160,10 @@
 
   .tabs button {
     flex: 1;
+    min-inline-size: 0;
     min-block-size: 2.75rem;
+    padding-inline: 0.25rem;
+    overflow-wrap: anywhere;
     border-radius: 0.8rem;
     background: transparent;
   }

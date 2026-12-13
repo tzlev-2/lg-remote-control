@@ -1,5 +1,5 @@
 import { browserWebSocket, connect, RefusedError, UnreachableError, type Tv as TvConnection } from 'lg-webos-remote/browser';
-import { readMessage } from 'lg-webos-remote/core';
+import { readMessage, type Payload } from 'lg-webos-remote/core';
 import { resolveProxyPath, resolveWebSocketUrl } from './env';
 import { isValidMac } from './network';
 import { t } from './texts';
@@ -10,6 +10,23 @@ import { wakeService } from './wake-service';
 const MAX_POINTER_STEP = 64;
 
 export type Phase = keyof typeof t.status;
+
+export interface TvApp {
+  id: string;
+  title: string;
+  icon: string | null;
+}
+
+function appIcon(icon: unknown, ip: string): string | null {
+  if (typeof icon !== 'string' || !icon.trim()) return null;
+  try {
+    const url = new URL(icon, `http://${ip}`);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    return `${resolveProxyPath('/proxy')}?url=${encodeURIComponent(url.href)}`;
+  } catch {
+    return null;
+  }
+}
 
 /** Cloudflare סוגר WebSocket שקט אחרי כ־100 שניות. */
 const KEEP_ALIVE = 30_000;
@@ -168,6 +185,33 @@ class RemoteState {
     const ok = await this.#act((remote) => remote.toast(message));
     if (ok) this.notify(t.messageSent);
     return ok;
+  }
+
+  async apps(): Promise<TvApp[]> {
+    const remote = this.#remote;
+    const ip = this.selected?.ip;
+    if (!remote || !ip) throw new Error('not connected');
+    const apps = await remote.listApps();
+    if (remote !== this.#remote) throw new Error('connection changed');
+
+    const byId = new Map<string, TvApp>();
+    for (const app of apps) {
+      if (typeof app?.id !== 'string' || !app.id.trim() || byId.has(app.id)) continue;
+      const { id, title, icon } = app;
+      byId.set(id, { id, title: typeof title === 'string' && title.trim() ? title : id, icon: appIcon(icon, ip) });
+    }
+    return [...byId.values()];
+  }
+
+  launch(id: string, params?: Payload) {
+    return this.#act((remote) => remote.launch(id, params === undefined ? undefined : { params }));
+  }
+
+  async foregroundAppId(): Promise<string | null> {
+    const remote = this.#remote;
+    if (!remote) return null;
+    const { appId } = await remote.foregroundApp();
+    return remote === this.#remote && typeof appId === 'string' && appId ? appId : null;
   }
 
   /** מזיז את הסמן. הזזות שמגיעות באותה תמונה של הדפדפן נשלחות בהודעה אחת. */
