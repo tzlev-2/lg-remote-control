@@ -37,6 +37,17 @@ jobs:
           node packages/app/test/entry-smoke.mjs node .scriptc/main.node.mjs
           node packages/app/test/entry-smoke.mjs bun packages/app/src/main.bun.ts
   scriptc:
+    name: scriptc (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            artifact: lg-remote-control-linux-x64
+            target: ''
+          - arch: arm64
+            artifact: scriptc-linux-arm64-cross-build
+            target: aarch64-linux-gnu
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,42 +57,158 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2
+      - uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
+        if: matrix.arch == 'arm64'
+        with:
+          version: 0.16.0
       - run: bun install --frozen-lockfile --linker hoisted
       - run: bun run --cwd packages/app check:scriptc
+        env:
+          SCRIPTC_TARGET: ${{ matrix.target }}
       - run: bun run --cwd packages/webos-remote-ui build
-      - name: Build the native entry
+      - name: Build the Linux entry
+        env:
+          SCRIPTC_TARGET: ${{ matrix.target }}
         run: |
           mkdir -p .scriptc
           bun run scriptc build packages/app/src/main.node.ts -o .scriptc/lg-remote-control
           wc -c .scriptc/lg-remote-control
       - name: Smoke-test the native entry
+        if: matrix.arch == 'x64'
         run: node packages/app/test/entry-smoke.mjs .scriptc/lg-remote-control
+      - name: Stage the Linux executable and UI
+        run: bash .github/scripts/stage-binary.sh .scriptc/lg-remote-control
+      - name: Smoke-test the relocated executable
+        if: matrix.arch == 'x64'
+        run: node packages/app/test/entry-smoke.mjs --portable .scriptc/bundle/lg-remote-control
       - name: Package the Linux executable and UI
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
-          bash .github/scripts/stage-binary.sh .scriptc/lg-remote-control
-          node packages/app/test/entry-smoke.mjs --portable .scriptc/bundle/lg-remote-control
-          tar -czf .scriptc/lg-remote-control-linux-x64.tar.gz -C .scriptc/bundle .
+          tar -czf ".scriptc/lg-remote-control-linux-$ARCH.tar.gz" -C .scriptc/bundle .
       - uses: actions/upload-artifact@v4
         with:
-          name: lg-remote-control-linux-x64
-          path: .scriptc/lg-remote-control-linux-x64.tar.gz
+          name: ${{ matrix.artifact }}
+          path: .scriptc/lg-remote-control-linux-${{ matrix.arch }}.tar.gz
+          retention-days: ${{ matrix.arch == 'x64' && 90 || 1 }}
+          if-no-files-found: error
+  scriptc-linux-arm64-smoke:
+    needs: [scriptc]
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile --linker hoisted
+      - uses: actions/download-artifact@v4
+        with:
+          name: scriptc-linux-arm64-cross-build
+          path: .scriptc
+      - name: Smoke-test the extracted arm64 executable
+        run: |
+          mkdir -p .scriptc/bundle
+          tar -xzf .scriptc/lg-remote-control-linux-arm64.tar.gz -C .scriptc/bundle
+          cp -R .scriptc/bundle/ui packages/webos-remote-ui/build
+          node packages/app/test/entry-smoke.mjs .scriptc/bundle/lg-remote-control
+      - name: Smoke-test the relocated arm64 executable
+        run: node packages/app/test/entry-smoke.mjs --portable .scriptc/bundle/lg-remote-control
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lg-remote-control-linux-arm64
+          path: .scriptc/lg-remote-control-linux-arm64.tar.gz
+          retention-days: 90
+          if-no-files-found: error
+  scriptc-windows-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
+        with:
+          version: 0.16.0
+      - run: bun install --frozen-lockfile --linker hoisted
+      - run: bun run --cwd packages/webos-remote-ui build
+      - name: Cross-compile the Windows entry
+        env:
+          SCRIPTC_TARGET: x86_64-windows-gnu
+        run: |
+          mkdir -p .scriptc
+          bun run scriptc build packages/app/src/main.node.ts -o .scriptc/lg-remote-control.exe
+          wc -c .scriptc/lg-remote-control.exe
+      - name: Stage the Windows executable and UI
+        run: bash .github/scripts/stage-binary.sh .scriptc/lg-remote-control.exe
+      - name: Package the Windows executable and UI
+        working-directory: .scriptc/bundle
+        run: zip -qr ../lg-remote-control-windows-x64.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scriptc-windows-cross-build
+          path: .scriptc/lg-remote-control-windows-x64.zip
+          retention-days: 1
+          if-no-files-found: error
+  scriptc-windows-smoke:
+    needs: [scriptc-windows-build]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile --linker hoisted
+      - uses: actions/download-artifact@v4
+        with:
+          name: scriptc-windows-cross-build
+          path: .scriptc
+      - name: Locate OpenSSL for the smoke test
+        run: |
+          if (-not (Get-Command openssl -ErrorAction SilentlyContinue)) {
+            $opensslDir = Join-Path $env:ProgramFiles 'Git\usr\bin'
+            if (-not (Test-Path (Join-Path $opensslDir 'openssl.exe'))) { throw 'OpenSSL is unavailable' }
+            $opensslDir >> $env:GITHUB_PATH
+          }
+      - name: Smoke-test the extracted Windows executable
+        run: |
+          Expand-Archive .scriptc/lg-remote-control-windows-x64.zip .scriptc/bundle
+          Copy-Item -Recurse .scriptc/bundle/ui packages/webos-remote-ui/build
+          node packages/app/test/entry-smoke.mjs .scriptc/bundle/lg-remote-control.exe
+      - name: Smoke-test the relocated Windows executable
+        run: node packages/app/test/entry-smoke.mjs --portable .scriptc/bundle/lg-remote-control.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lg-remote-control-windows-x64
+          path: .scriptc/lg-remote-control-windows-x64.zip
           retention-days: 90
           if-no-files-found: error
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [scriptc]
+    needs: [scriptc, scriptc-linux-arm64-smoke, scriptc-windows-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: lg-remote-control-linux-x64
+          pattern: lg-remote-control-*
           path: artifacts
-      - name: Publish the Linux archive
+          merge-multiple: true
+      - name: Publish the verified binary archives
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            artifacts/lg-remote-control-linux-x64.tar.gz
+            artifacts/lg-remote-control-linux-x64.tar.gz \
+            artifacts/lg-remote-control-linux-arm64.tar.gz \
+            artifacts/lg-remote-control-windows-x64.zip
