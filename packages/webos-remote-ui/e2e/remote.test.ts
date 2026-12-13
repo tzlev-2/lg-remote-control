@@ -222,6 +222,59 @@ test('מעבר בין מסכים מתנתק מהקודם', async ({ page }) => {
   await connected(page);
 });
 
+test('מסך אפליקציות מציג אייקונים ואת האפליקציה הפעילה, ושולח השקה אחת', async ({ page }) => {
+  await mock(page, { music: false });
+  await page.reload();
+  const tab = page.getByRole('button', { name: 'אפליקציות', exact: true });
+  await expect(tab).toHaveCount(0);
+  await living(page).click();
+  await tab.click();
+
+  const apps = page.getByRole('list', { name: 'אפליקציות' });
+  const video = apps.getByRole('button', { name: 'Video', exact: true });
+  const radio = apps.getByRole('button', { name: 'רדיו', exact: true });
+  const photos = apps.getByRole('button', { name: 'Photos', exact: true });
+  await expect(apps.getByRole('button')).toHaveCount(3);
+  await expect(video).toHaveAttribute('aria-current', 'true');
+  await expect(video.locator('img')).toHaveAttribute('src', '/proxy?url=http%3A%2F%2F192.0.2.42%2Ficons%2Fvideo.png');
+  await expect.poll(() => video.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(radio.getByText('רדיו', { exact: true })).toHaveAttribute('dir', 'auto');
+  await expect(radio.getByText('ר', { exact: true })).toBeVisible();
+  await expect(photos.getByText('P', { exact: true })).toBeVisible();
+
+  await radio.click();
+  const launches = async () => (await log(page)).filter((line) => line.startsWith('system.launcher/launch'));
+  await expect.poll(launches).toEqual(['system.launcher/launch {"id":"example.radio"}']);
+  await expect(video).toHaveAttribute('aria-current', 'true');
+  await mock(page, { foregroundAppId: 'example.radio' });
+  await expect(radio).toHaveAttribute('aria-current', 'true');
+  await expect(video).not.toHaveAttribute('aria-current', 'true');
+  expect(await launches()).toHaveLength(1);
+});
+
+test('מסך אפליקציות מאפשר לנסות שוב ומתאפס במעבר מסך ובהתנתקות', async ({ page }) => {
+  await mock(page, { appsFailed: true });
+  await living(page).click();
+  const tab = page.getByRole('button', { name: 'אפליקציות', exact: true });
+  const apps = page.getByRole('list', { name: 'אפליקציות' });
+  await tab.click();
+  await expect(page.getByRole('alert')).toHaveText('רשימת האפליקציות לא נטענה.');
+
+  await mock(page, { appsFailed: false, appsDelay: 2000, log: [] });
+  await page.getByRole('button', { name: 'ניסיון חוזר' }).click();
+  await expect(page.getByText('טוען אפליקציות מהמסך')).toBeVisible();
+  await expect.poll(() => log(page)).toContain('com.webos.applicationManager/listApps');
+
+  await mock(page, { appsDelay: 0, apps: [{ id: 'example.games', title: 'Games' }], foregroundAppId: 'example.games' });
+  await page.getByRole('button', { name: 'גלים סלון' }).click();
+  await expect(apps.getByRole('button', { name: 'Games' })).toHaveAttribute('aria-current', 'true');
+  await expect(apps.getByRole('button')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'התנתקות' }).click();
+  await expect(tab).toHaveCount(0);
+  await expect(apps).toHaveCount(0);
+});
+
 for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
   test(`השלט נכנס לרוחב ${size.width}`, async ({ page }) => {
     await page.setViewportSize(size);
