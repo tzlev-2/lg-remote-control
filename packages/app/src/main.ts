@@ -104,7 +104,7 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
     await next();
   });
 
-  if (presence) app.route('/', presenceRoutes(presence.all, presence.subscribe));
+  app.route('/', presenceRoutes(presence?.all, presence?.subscribe));
   app.route('/', listTvs(tvs, others, !!watcher, !!relay, presence?.get));
   app.route('/', settings(tvs, neighbor));
   app.use('/ws', async (c, next) => {

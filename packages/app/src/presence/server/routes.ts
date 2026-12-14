@@ -1,32 +1,39 @@
 import { Hono } from 'hono';
-import { streamSSE } from 'hono/streaming';
 import type { Power } from '../../contract/index.ts';
 type Event = Power & { id: string };
 type Subscribe = (listener: (event: Event) => void) => () => void;
 
-export function presenceRoutes(all: () => Event[], subscribe: Subscribe) {
-  return new Hono().get('/api/tvs/events', c => {
-    c.header('X-Accel-Buffering', 'no');
-    return streamSSE(c, async stream => {
-      let wake = () => {};
-      const queue = all();
-      const off = subscribe((event) => {
-        queue.push(event);
-        wake();
-      });
-      stream.onAbort(() => { off(); wake(); });
-      try {
-        while (!stream.aborted) {
-          while (queue.length && !stream.aborted) {
-            await stream.writeSSE({ event: 'power', data: JSON.stringify(queue.shift()) });
-          }
-          if (stream.aborted) break;
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          await new Promise<void>(resolve => { wake = resolve; timer = setTimeout(resolve, 20000); });
-          clearTimeout(timer);
-          if (!queue.length && !stream.aborted) await stream.write(': \n\n');
-        }
-      } finally { off(); }
+export function presenceRoutes(all: () => Event[] = () => [], subscribe: Subscribe = () => () => {}) {
+  return new Hono().get('/api/tvs/events', () => {
+    const encoder = new TextEncoder();
+    const heartbeat = encoder.encode(': keepalive\n\n');
+    let cleanup = () => {};
+    // Hono's streaming helper reads Bun.version, which scriptc 0.5.2 cannot lower.
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const send = (event: Event) => {
+          controller.enqueue(encoder.encode(`event: power\ndata: ${JSON.stringify(event)}\n\n`));
+        };
+        const initial = all();
+        for (const event of initial) send(event);
+        if (!initial.length) controller.enqueue(heartbeat);
+        const unsubscribe = subscribe(send);
+        const timer = setInterval(() => {
+          if ((controller.desiredSize ?? 0) > 0) controller.enqueue(heartbeat);
+        }, 20_000);
+        cleanup = () => {
+          clearInterval(timer);
+          unsubscribe();
+        };
+      },
+      cancel() { cleanup(); }
+    });
+    return new Response(body, {
+      headers: {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        'X-Accel-Buffering': 'no'
+      }
     });
   });
 }

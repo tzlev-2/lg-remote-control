@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import type { Payload, Tv as Remote } from 'lg-webos-remote/browser';
 import { powerState } from '../src/presence/core/power.ts';
 import { createPresence } from '../src/presence/io/tracker.ts';
+import { presenceRoutes } from '../src/presence/server/routes.ts';
+import type { Power } from '../src/contract/index.ts';
 import type { ConnectTv } from '../src/runtime/ports.ts';
 import type { Tv } from '../src/tvs/core/tvs.ts';
 
@@ -88,4 +90,25 @@ test('a connection resolving after shutdown is closed', async () => {
   finish({ closed: new Promise(() => {}), close() { closed++; }, subscribe() { throw Error('unexpected'); } });
   await tick();
   expect(closed).toBe(1);
+});
+
+test('power SSE sends snapshots and updates and unsubscribes when the body is cancelled', async () => {
+  const initial = { id: 'test', state: 'on', paired: true, since: '2026-01-01T00:00:00.000Z' } satisfies Power & { id: string };
+  let send: ((power: Power & { id: string }) => void) | undefined;
+  const routes = presenceRoutes(() => [initial], (listener) => {
+    send = listener;
+    return () => { send = undefined; };
+  });
+  const response = await routes.request('/api/tvs/events');
+  expect(response.headers.get('content-type')).toBe('text/event-stream');
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  try {
+    expect(decoder.decode((await reader.read()).value)).toContain('"state":"on"');
+    send?.({ ...initial, state: 'standby' });
+    expect(decoder.decode((await reader.read()).value)).toContain('"state":"standby"');
+  } finally {
+    await reader.cancel();
+  }
+  expect(send).toBeUndefined();
 });
