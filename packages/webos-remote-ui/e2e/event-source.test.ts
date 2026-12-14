@@ -51,10 +51,11 @@ for (const failingOperation of ['constructor', 'registration'] as const) {
           constructor(url: string | URL, options?: EventSourceInit) {
             if (operation === 'constructor' && unavailable()) throw new TypeError('EventSource unavailable');
             super(url, options);
-          }
-          addEventListener(type: string, callback: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) {
-            if (operation === 'registration' && unavailable()) throw new TypeError('EventSource unavailable');
-            super.addEventListener(type, callback, options);
+            if (operation === 'registration' && unavailable()) {
+              Object.defineProperty(this, 'addEventListener', {
+                value() { throw new TypeError('EventSource unavailable'); }
+              });
+            }
           }
         };
       }, failingOperation);
