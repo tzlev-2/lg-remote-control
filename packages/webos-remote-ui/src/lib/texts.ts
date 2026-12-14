@@ -105,6 +105,8 @@ export const t = {
   mediaFailed: 'הרשימה לא נטענה.',
   mediaLoading: 'טוען',
   mediaEmpty: 'התיקייה ריקה.',
+  mediaServerMissing: 'שרת המדיה שבכתובת לא נמצא כרגע.',
+  mediaFolderMissing: 'התיקייה שבכתובת לא נמצאה.',
   filter: 'חיפוש בתיקייה',
   filterEmpty: 'לא נמצא.',
   playAll: 'ניגון הכול',

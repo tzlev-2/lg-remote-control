@@ -469,6 +469,7 @@ for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
 
 const openSongs = async (page: Page) => {
   await page.getByRole('button', { name: 'שירים', exact: true }).click();
+  await page.getByRole('button', { name: 'סרטונים', exact: true }).click();
   await page.getByRole('button', { name: 'שירי שבת' }).click();
   await expect(page.getByRole('button', { name: /^לכה דודי/ })).toBeVisible();
 };
@@ -525,6 +526,7 @@ test('הוספה לתור וחיפוש המסך שנכשל', async ({ page }) =>
 test('נגן שאינו מסך LG: שירים בלי שלט', async ({ page }) => {
   await page.getByRole('button', { name: 'Kodi' }).click();
   await expect(page.getByRole('button', { name: 'שלט', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'סרטונים', exact: true }).click();
   await page.getByRole('button', { name: 'שירי שבת' }).click();
   await page.getByRole('button', { name: /^לכה דודי/ }).click();
   await expect(bar(page)).toContainText('לכה דודי');
@@ -668,7 +670,7 @@ test('כתובת השורש משחזרת את המסך האחרון וכתובת
 
 for (const { path, button, visible } of [
   { path: 'apps', button: 'אפליקציות', visible: (page: Page) => page.getByRole('button', { name: 'Video' }) },
-  { path: 'music', button: 'שירים', visible: (page: Page) => page.getByText('שירי שבת') },
+  { path: 'music', button: 'שירים', visible: (page: Page) => page.getByRole('button', { name: 'סרטונים', exact: true }) },
   { path: 'queue', button: 'תור', visible: (page: Page) => page.getByRole('button', { name: 'תור', pressed: true }) }
 ]) {
   test(`לשונית ${path} תומכת בכניסה ישירה, רענון וחזרה`, async ({ page }) => {
@@ -782,13 +784,13 @@ test('מזהה שמור שהוא נקודה נשאר חלק מהכתובת', asy
 
 test('קישור מדיה עמוק נטען עבור יעד DLNA, ושומר את הכתובת ברענון', async ({ page }) => {
   const musicUrl = '/tv/uuid%3Akodi/music';
-  const deep = `${musicUrl}/nas/f%2Fchild/%D7%AA%D7%99%D7%A7%D7%99%D7%99%D7%94`;
+  const deep = `${musicUrl}/nas/f`;
   expect((await page.goto(deep))?.status()).toBe(200);
   await expect(page.getByRole('button', { name: 'Kodi', pressed: true })).toBeVisible();
-  await expect(page.getByText('שירי שבת')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^לכה דודי/ })).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(deep);
-  await expect(page.getByText('שירי שבת')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^לכה דודי/ })).toBeVisible();
   await page.getByRole('button', { name: 'תור', exact: true }).click();
   await expect(page).toHaveURL('/tv/uuid%3Akodi/queue');
   await page.goBack();
