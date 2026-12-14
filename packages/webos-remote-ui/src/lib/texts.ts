@@ -3,6 +3,10 @@
 export const t = {
   title: 'שלט למסך',
   pickTv: 'בחירת מסך',
+  displays: 'המסכים',
+  connecting: 'מתחבר',
+  disconnected: 'מנותק',
+  playerOnly: 'נגן בלבד',
   pickTvFirst: 'איזה מסך להפעיל?',
   listFailed: 'רשימת המסכים לא נטענה.',
   listLoading: 'טוען את רשימת המסכים',
@@ -31,8 +35,10 @@ export const t = {
 
   turnOn: 'הדלקת המסך',
   turnOff: 'כיבוי',
+  turnOffDisplay: 'כיבוי המסך',
   disconnect: 'התנתקות',
   turnOffAsk: 'לכבות את המסך?',
+  turnOffNamed: (name: string) => `לכבות את ${name}?`,
   cancel: 'ביטול',
   close: 'סגירה',
 
@@ -94,6 +100,7 @@ export const t = {
   tabApps: 'אפליקציות',
   tabMusic: 'שירים',
   tabQueue: 'תור',
+  queueWithCount: (count: number) => `תור (${count})`,
 
   appsLoading: 'טוען אפליקציות מהמסך',
   appsFailed: 'רשימת האפליקציות לא נטענה.',
@@ -121,6 +128,8 @@ export const t = {
   remove: 'הסרה',
 
   nowPlaying: 'מתנגן עכשיו',
+  expandPlayer: 'הרחבת הנגן',
+  collapsePlayer: 'כיווץ הנגן',
   next: 'הבא',
   previous: 'הקודם',
   stop: 'עצירה',
