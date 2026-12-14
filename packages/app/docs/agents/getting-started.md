@@ -29,6 +29,7 @@ curl -s "$BASE/api/tvs"
 }
 ```
 
+- Saved TVs include `power` with `state`, `since` and `paired`. `GET /api/tvs/events` streams initial and changed states as `power` events. `paired: false` means the state comes from the network port only.
 - Use the `id` when a route asks for a TV ID. URL-encode it in paths and queries because it may contain spaces or colons.
 - `music: true` means the playback routes are on; `remote: true` means the remote-control routes are on. A feature that is off answers 404.
 - An entry with `dlnaOnly: true` is a DLNA player that is not saved: it can play music, but it has no remote control.
@@ -66,6 +67,7 @@ For a full-screen message in the TV browser, see [Show a full-screen message](re
 | `GET /api/docs/{name}` | Read one guide. |
 | `GET /api/tvs` | List the TVs. |
 | `POST /api/tvs` | Add a TV by its IP address. |
+| `GET /api/tvs/events` | Follow TV power as Server-Sent Events. |
 | `PATCH /api/tvs/{id}` | Rename a TV or move it in the list. |
 | `DELETE /api/tvs/{id}` | Remove a TV from the list. |
 | `GET /api/sessions` | List open sessions. |

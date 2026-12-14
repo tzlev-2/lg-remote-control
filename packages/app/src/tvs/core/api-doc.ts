@@ -56,6 +56,13 @@ export const tvsApi: ApiSection = {
         }
       }
     },
+    '/api/tvs/events': {
+      get: {
+        operationId: 'tvPowerEvents', tags: ['TVs'], summary: 'Follow TV power as Server-Sent Events.',
+        description: 'Sends a power event for each saved TV initially and on change. Each event contains id, state, since and paired.',
+        responses: { 200: { description: 'Power events.', content: { 'text/event-stream': { schema: { type: 'string' } } } } }
+      }
+    },
     '/api/tvs/{id}': {
       patch: {
         operationId: 'updateTv',
@@ -95,9 +102,16 @@ export const tvsApi: ApiSection = {
         ip: { type: 'string' },
         'mac-address': { type: 'string', description: 'For `POST /api/wake` (`macAddress`).' },
         wol_broadcast: { type: 'string', description: 'For `POST /api/wake` (`broadcast`).' },
+        power: ref('TvPower'),
         dlnaOnly: { type: 'boolean', description: '`true` for a DLNA player that is not saved: music only, no remote control.' }
       },
       required: ['id', 'name', 'ip']
+    },
+    TvPower: {
+      type: 'object', properties: {
+        state: { type: 'string', enum: ['unknown', 'on', 'standby', 'screenOff', 'off'] },
+        since: { type: 'string', format: 'date-time' }, paired: { type: 'boolean' }
+      }, required: ['state', 'since', 'paired']
     },
     TvList: {
       type: 'object',

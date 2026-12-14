@@ -20,8 +20,10 @@ const pagesDefaults = { pages: [{ name: 'Example', url: 'https://example.com/sav
 const screenDefaults = { screenDelay: 0, screenError: '' };
 const browserDefaults = { launchDelay: 0, launchFailed: false, closeDelay: 0, closeFailed: false, browserForegroundDelay: 0, foregroundDelay: 0, toastFailed: false };
 const browserId = 'com.webos.app.browser';
-const tv = { on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false, ...appDefaults, ...pagesDefaults, ...screenDefaults, ...browserDefaults };
+const tv = { presence: null as null | { state: 'on' | 'off' | 'standby' | 'screenOff'; paired: boolean }, on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false, ...appDefaults, ...pagesDefaults, ...screenDefaults, ...browserDefaults };
 const songs = ['לכה דודי', 'שלום עליכם', 'מנוחה ושמחה', 'יום זה לישראל'];
+const powerStreams = new Set<ReadableStreamDefaultController<Uint8Array>>();
+const powerEvent = () => `event: power\ndata: ${JSON.stringify({ id: 'example-living-room', ...tv.presence, since: new Date().toISOString() })}\n\n`;
 const sockets = new Set<Bun.ServerWebSocket<{ target: string }>>();
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><rect width="960" height="540" fill="#24566b"/><circle cx="700" cy="150" r="70" fill="#f2c14e"/><path d="M0 420l260-190 210 150 170-110 320 220v50H0z" fill="#12313d"/></svg>`;
@@ -49,10 +51,12 @@ Bun.serve<{ target: string }, never>({
         if (body.reset) {
           fixture++;
           list = [...initial];
+          tv.presence = null;
           Object.assign(tv, appDefaults, pagesDefaults, screenDefaults, browserDefaults);
         }
         delete body.reset;
         Object.assign(tv, body);
+        if (tv.presence) for (const stream of powerStreams) { try { stream.enqueue(new TextEncoder().encode(powerEvent())); } catch { powerStreams.delete(stream); } }
       }
       return Response.json(tv);
     }
@@ -74,6 +78,10 @@ Bun.serve<{ target: string }, never>({
       if (url.searchParams.get('url') === initialApps[2].icon) return new Response(null, { status: 404 });
       return new Response(svg, { headers: { 'content-type': 'image/svg+xml' } });
     }
+    if (url.pathname === '/api/tvs/events') {
+      let controller: ReadableStreamDefaultController<Uint8Array>;
+      return new Response(new ReadableStream({ start(c) { controller = c; powerStreams.add(c); if (tv.presence) c.enqueue(new TextEncoder().encode(powerEvent())); }, cancel() { powerStreams.delete(controller); } }), { headers: { 'content-type': 'text/event-stream' } });
+    }
     if (url.pathname === '/api/tvs' && request.method === 'POST') {
       const body = (await request.json()) as { ip: string; name?: string };
       if (list.some((item) => item.ip === body.ip)) return Response.json({ error: 'המסך כבר ברשימה.' }, { status: 409 });
@@ -92,7 +100,7 @@ Bun.serve<{ target: string }, never>({
       return Response.json({ ok: true });
     }
     if (url.pathname === '/api/tvs') {
-      const tvs = list.map(({ 'client-key': _, ...item }) => ({ id: item.name, ...item }));
+      const tvs = list.map(({ 'client-key': _, ...item }) => ({ id: item.name, ...item, ...(tv.presence && item.name === 'example-living-room' ? { power: { ...tv.presence, since: new Date().toISOString() } } : {}) }));
       const fresh = { name: 'LG Bedroom', ip: '192.0.2.44' } as Item;
       if (tv.paired) tvs.push({ id: fresh.name, ...fresh, 'mac-address': 'AA:BB:CC:00:00:44' });
       const found = tv.found && !tv.paired ? [{ id: 'uuid:lg', ...fresh }] : [];

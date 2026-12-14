@@ -17,5 +17,6 @@ export interface Runtime {
   readTextFile(path: string): Promise<string | null>;
   networkInterfaces(): Record<string, NetworkInterfaceInfo[] | undefined>;
   connectTv: ConnectTv;
+  probeTcp(host: string, port: number, timeout: number, signal?: AbortSignal): Promise<boolean>;
   fetchImage(url: URL, init: RequestInit): Promise<Response>;
 }

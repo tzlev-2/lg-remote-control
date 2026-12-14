@@ -115,6 +115,8 @@
       onsettings={() => void openChild(settingsPath())} ondisconnect={disconnect} onpower={openPower} />
   </header>
 
+  {#if selected?.power?.state === 'screenOff'}<p role="status">{t.screenOffPlaying}</p>{/if}
+
   {#if showBanner}
     <OnScreenBanner bind:height={bannerHeight} />
   {/if}
