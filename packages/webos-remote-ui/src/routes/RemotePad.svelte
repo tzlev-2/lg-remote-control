@@ -4,6 +4,8 @@
   import HoldKey from './HoldKey.svelte';
   import Icon from './Icon.svelte';
 
+  let { onpower, compact = false }: { onpower: (trigger: HTMLElement) => void; compact?: boolean } = $props();
+
   const arrows = [
     { name: 'up', button: 'UP' },
     { name: 'left', button: 'LEFT' },
@@ -21,6 +23,7 @@
   };
 
   function onkeydown(event: KeyboardEvent) {
+    if (compact) return;
     const target = event.target as HTMLElement;
     if (event.ctrlKey || event.altKey || event.metaKey || target.closest('input, dialog')) return;
     if (event.key === 'Enter' && target.closest('button')) return;
@@ -33,16 +36,16 @@
 
 <svelte:window {onkeydown} />
 
-<section class="pad" dir="ltr">
-  <div class="row three">
-    <HoldKey class="key stack" label={t.back} onpress={() => remote.press('BACK')}>
-      <Icon name="back" /><span>{t.back}</span>
-    </HoldKey>
+<section class="pad" class:compact dir="ltr">
+  <div class="row three" dir="rtl">
+    <button type="button" class="key stack power" aria-label={t.turnOffDisplay} onclick={(event) => onpower(event.currentTarget)}>
+      <Icon name="power" /><span>{t.turnOff}</span>
+    </button>
     <HoldKey class="key stack" label={t.home} onpress={() => remote.press('HOME')}>
       <Icon name="home" /><span>{t.home}</span>
     </HoldKey>
-    <HoldKey class="key stack" label={remote.muted ? t.unmute : t.mute} onpress={() => remote.toggleMute()}>
-      <Icon name={remote.muted ? 'muted' : 'sound'} /><span>{remote.muted ? t.unmute : t.mute}</span>
+    <HoldKey class="key stack" label={t.back} onpress={() => remote.press('BACK')}>
+      <Icon name="back" /><span>{t.back}</span>
     </HoldKey>
   </div>
 
@@ -59,6 +62,7 @@
     <HoldKey class="key" repeat label={t.volumeDown} onpress={() => remote.changeVolume('down')}>
       <Icon name="minus" size={28} />
     </HoldKey>
+    <HoldKey class="key mute" label={remote.muted ? t.unmute : t.mute} onpress={() => remote.toggleMute()}><Icon name={remote.muted ? 'muted' : 'sound'} /></HoldKey>
     <output dir="rtl">
       <span>{t.volume}</span>
       <strong>{remote.muted ? '—' : (remote.volume ?? '—')}</strong>
@@ -68,25 +72,29 @@
     </HoldKey>
   </div>
 
-  <div class="row four">
+  {#if !compact}<div class="row four">
     <HoldKey class="key" label={t.rewind} onpress={() => remote.media('rewind')}><Icon name="rewind" /></HoldKey>
     <HoldKey class="key" label={t.pause} onpress={() => remote.media('pause')}><Icon name="pause" /></HoldKey>
     <HoldKey class="key" label={t.play} onpress={() => remote.media('play')}><Icon name="play" /></HoldKey>
     <HoldKey class="key" label={t.forward} onpress={() => remote.media('fastForward')}><Icon name="forward" /></HoldKey>
-  </div>
+  </div>{/if}
 </section>
 
 <style>
   .pad {
     display: grid;
-    gap: 0.75rem;
+    gap: 0.4rem;
     inline-size: 100%;
     max-inline-size: 25rem;
     margin-inline: auto;
-    padding: 0.9rem;
+    padding: 0.6rem;
     border-radius: 1.75rem;
     background: var(--surface);
   }
+
+  .power { color: var(--danger); }
+
+  .compact .dpad { --size: 9.375rem; }
 
   .row {
     display: grid;
@@ -104,16 +112,16 @@
   .pad :global(.stack) {
     flex-direction: column;
     gap: 0.1rem;
-    min-block-size: 3.75rem;
+    min-block-size: 2.75rem;
     padding-inline: 0.25rem;
     font-size: 0.85rem;
     line-height: 1.2;
   }
 
   .dpad {
-    --size: min(var(--dpad, 15.5rem), 68vw, 36dvh);
+    --size: min(var(--dpad, 12.25rem), 60vw, 29dvh, max(9rem, 100dvh - var(--footer-height) - 23rem));
     position: relative;
-    inline-size: max(var(--size), 11.5rem);
+    inline-size: max(var(--size), 9rem);
     aspect-ratio: 1;
     margin-inline: auto;
     border-radius: 50%;
@@ -181,7 +189,7 @@
 
   .volume {
     display: grid;
-    grid-template-columns: 1fr 5.5rem 1fr;
+    grid-template-columns: 1fr 1fr 4rem 1fr;
     align-items: center;
     border-radius: 1rem;
     background: var(--key);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { remote } from '$lib/remote.svelte';
@@ -13,6 +13,7 @@
   import MediaBrowser from './MediaBrowser.svelte';
   import MessageSheet from './MessageSheet.svelte';
   import PageSheet from './PageSheet.svelte';
+  import PowerOffSheet from './PowerOffSheet.svelte';
   import QueueView from './QueueView.svelte';
   import RemotePad from './RemotePad.svelte';
   import RemoteTools from './RemoteTools.svelte';
@@ -40,6 +41,24 @@
     (selected.dlnaOnly && (requestedTab === 'apps' || !!activity)) ||
     ((tab === 'music' || tab === 'queue') && !remote.music)
   ));
+
+  let powerConnection = $state<number | null>(null);
+  let powerTrigger: HTMLElement | null = null;
+  function openPower(trigger?: HTMLElement) {
+    if (connection === null) return;
+    powerTrigger = trigger ?? null;
+    powerConnection = connection;
+  }
+  async function closePower() {
+    const trigger = powerTrigger;
+    powerTrigger = null;
+    powerConnection = null;
+    await tick();
+    if (trigger?.isConnected) trigger.focus();
+  }
+  $effect(() => {
+    if (powerConnection !== null && powerConnection !== connection) closePower();
+  });
 
   let openedPath: string | undefined;
   let openedConnection: number | null = null;
@@ -89,7 +108,7 @@
   <header>
     <h1>{t.title}</h1>
     <TvPicker {target} {selected} {connection} showList={!tvId} onpick={choose}
-      onsettings={() => void openChild(settingsPath())} ondisconnect={disconnect} />
+      onsettings={() => void openChild(settingsPath())} ondisconnect={disconnect} onpower={openPower} />
   </header>
 
   {#if tvId && !target && remote.listReady}
@@ -108,10 +127,14 @@
     {/key}
   {:else if tab === 'remote' && connected}
     {#if showScreen}
-      <div class="screen"><ScreenView /></div>
+      <div class="screen">
+        <button type="button" class="screen-back key" onclick={closeActivity}>{t.backToRemote}</button>
+        <ScreenView />
+        <div class="mobile-pad"><RemotePad onpower={openPower} compact /></div>
+      </div>
     {/if}
-    <div class="controls">
-      <RemotePad />
+    <div class="controls" class:screen-controls={showScreen}>
+      <RemotePad onpower={openPower} />
       <RemoteTools {showScreen}
         onscreen={() => showScreen ? closeActivity() : openActivity('screen')}
         onkeyboard={() => openActivity('keyboard')}
@@ -122,6 +145,10 @@
     <StatusCard />
   {/if}
 </main>
+
+{#if connection !== null && powerConnection === connection}
+  {#key connection}<PowerOffSheet name={selected?.name} onclose={closePower} />{/key}
+{/if}
 
 {#if connected && dialog}
   {#key connection}
@@ -169,9 +196,8 @@
   }
 
   .screen {
-    position: sticky;
-    inset-block-start: 0.5rem;
-    z-index: 1;
+    display: grid;
+    gap: 0.5rem;
     align-self: start;
   }
 
@@ -180,7 +206,14 @@
     gap: 0.75rem;
   }
 
+  .screen-controls { display: none; }
+  .screen-back { justify-self: start; min-block-size: 2.5rem; }
+
   @media (min-width: 60rem) {
+    .screen-controls { display: grid; }
+    .mobile-pad { display: none; }
+    .screen { position: sticky; inset-block-start: 0.5rem; }
+
     main {
       padding-block-start: calc(1.5rem + env(safe-area-inset-top));
     }

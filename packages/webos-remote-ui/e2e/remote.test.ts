@@ -810,13 +810,7 @@ for (const { path, button, visible } of [
     }
 
     if (path === 'screen') {
-      await page.getByRole('button', { name: 'מקלדת', exact: true }).click();
-      await expect(page).toHaveURL(`${remoteUrl}/keyboard`);
-      await expect(page.getByRole('dialog', { name: 'מקלדת' })).toBeVisible();
-      await expect(page.getByAltText('מה שמוצג עכשיו על המסך')).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(page).toHaveURL(url);
-      await page.getByRole('button', { name: button }).click();
+      await page.getByRole('button', { name: 'חזרה לשלט' }).click();
     } else await page.keyboard.press('Escape');
     await expect(page).toHaveURL(remoteUrl);
     await expect(visible(page)).toHaveCount(0);
