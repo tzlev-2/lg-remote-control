@@ -15,8 +15,8 @@ const short = (page: Page) => message(page).getByRole('button', { name: 'הוד�
 const full = (page: Page) => message(page).getByRole('button', { name: 'מסך מלא' });
 const recent = (page: Page) => message(page).getByRole('region', { name: 'נשלחו לאחרונה' });
 const pageSheet = (page: Page) => page.getByRole('dialog', { name: 'פתיחת דף במסך' });
-const banner = (page: Page) => page.locator('header + div').filter({ has: page.getByText(/^על המסך:/) });
-const remove = (page: Page) => banner(page).getByRole('button', { name: 'הסרה' });
+const banner = (page: Page) => page.getByRole('status').filter({ hasText: /^נשלח לדפדפן:/ }).locator('..');
+const remove = (page: Page) => banner(page).getByRole('button', { name: 'סגירת דפדפן' });
 const openMessage = (page: Page) => page.getByRole('button', { name: 'הודעה', exact: true }).click();
 const openPage = (page: Page) => page.getByRole('button', { name: 'פתיחת דף במסך', exact: true }).click();
 const connected = (page: Page) => expect(page.locator('header').getByText('מחובר', { exact: true })).toBeVisible();
@@ -32,7 +32,7 @@ async function launchSavedPage(page: Page) {
   await openPage(page);
   await pageSheet(page).getByRole('button', { name: 'Example', exact: true }).click();
   await expect(pageSheet(page)).toHaveCount(0);
-  await expect(banner(page)).toContainText('Example');
+  await expect(banner(page)).toContainText('נשלח לדפדפן: דף Example');
 }
 
 test.beforeEach(async ({ page }) => {
@@ -90,7 +90,8 @@ test('פס על המסך: השקה איטית, מעבר לשוניות וחיו�
   await expect.poll(() => log(page)).toContain(foregroundRequest);
   await expect(banner(page)).toBeVisible();
   await expect.poll(() => log(page)).toContain('browser foreground settled');
-  await expect(banner(page)).toBeVisible();
+  await expect(banner(page)).toContainText('נשלח לדפדפן: דף Example');
+  await expect(remove(page)).toBeVisible();
   await mock(page, { log: [] });
   await expect.poll(() => log(page)).toContain(foregroundRequest);
 
@@ -137,7 +138,7 @@ test('פס על המסך: כשל בהשקה או בהסרה וניסיון חו�
   expect(await commands(page, 'launch')).toHaveLength(1);
   await mock(page, { launchFailed: false, closeFailed: true, closeDelay: 350 });
   await submit.click();
-  await expect(banner(page)).toContainText('דף: example.com');
+  await expect(banner(page)).toContainText('נשלח לדפדפן: דף example.com');
   await expect(banner(page)).not.toContainText(/user|pass|private|token|fragment/);
   await remove(page).click();
   await expect(remove(page)).toBeDisabled();

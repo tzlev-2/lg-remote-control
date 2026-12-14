@@ -10,14 +10,14 @@
   <div class="banner" bind:offsetHeight={height}>
     <Icon name="screen" size={18} />
     <p role="status">
-      {t.onScreen}
+      {t.onScreenLaunch}
       {#if remote.onScreen.kind === 'message'}
         <strong>{t.onScreenMessage}</strong>
       {:else}
         <strong>{t.onScreenPage} <bdi>{remote.onScreen.title}</bdi></strong>
       {/if}
     </p>
-    <button type="button" disabled={remote.browserBusy} onclick={() => remote.closePage()}>{t.onScreenRemove}</button>
+    <button type="button" disabled={remote.browserBusy} onclick={() => remote.closePage()}>{t.onScreenCloseBrowser}</button>
   </div>
 {/if}
 

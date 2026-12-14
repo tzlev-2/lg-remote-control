@@ -357,8 +357,8 @@ test('פותח כתובת חופשית או דף שמור במסך וסוגר א
   ]);
 
   await expect(page.getByText('Example', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'הסרה', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'הסרה', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'סגירת דפדפן', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'סגירת דפדפן', exact: true })).toHaveCount(0);
   expect((await log(page)).filter((line) => line.startsWith('system.launcher/close')))
     .toEqual(['system.launcher/close {"id":"com.webos.app.browser"}']);
 });
@@ -449,8 +449,8 @@ test('חלונית ההודעות שולחת הודעה קצרה או דף במ�
   expect(JSON.parse(Buffer.from(encodedMessage!, 'base64url').toString('utf8'))).toEqual({ text });
 
   await expect(page.getByText('הודעה במסך מלא', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'הסרה', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'הסרה', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'סגירת דפדפן', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'סגירת דפדפן', exact: true })).toHaveCount(0);
   expect((await log(page)).filter((line) => line.startsWith('system.launcher/close')))
     .toEqual(['system.launcher/close {"id":"com.webos.app.browser"}']);
 });
