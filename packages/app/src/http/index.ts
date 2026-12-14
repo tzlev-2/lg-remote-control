@@ -1,3 +1,5 @@
+export { eventStream } from './events.ts';
+
 /**
  * קורא גוף JSON של בקשה, ומחזיר `undefined` כשהגוף חסר או אינו JSON.
  *

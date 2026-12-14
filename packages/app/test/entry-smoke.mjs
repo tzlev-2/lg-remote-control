@@ -202,6 +202,27 @@ try {
   if (mediaServer) {
     assert.equal(JSON.parse(tvsBody).music, true, 'DLNA playback must be enabled.');
     await mediaServer.waitForDiscovery(base);
+    const playerEvents = await request('/api/players/Session%20display/events');
+    assert.equal(playerEvents.status, 200);
+    assert.match(playerEvents.headers.get('content-type'), /^text\/event-stream/);
+    const playerReader = playerEvents.body.getReader();
+    const playerDecoder = new TextDecoder();
+    let playerBuffer = '';
+    try {
+      while (!playerBuffer.includes('\n\n')) {
+        const { done, value } = await playerReader.read();
+        assert.equal(done, false, 'Player event stream ended before its initial snapshot');
+        playerBuffer += playerDecoder.decode(value, { stream: true });
+      }
+      const [first] = playerBuffer.split('\n\n');
+      assert.match(first, /^data: /, 'The browser receives an unnamed SSE message');
+      assert.deepEqual(JSON.parse(first.slice('data: '.length)), {
+        stage: 'idle', phase: 'idle', current: null, position: 0, entries: []
+      });
+      console.log('Player SSE sent its initial idle snapshot.');
+    } finally {
+      await playerReader.cancel();
+    }
   }
   const pages = await fetch(`${base}/api/pages`);
   assert.equal(pages.status, 200);
