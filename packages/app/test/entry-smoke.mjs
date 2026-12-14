@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
 import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpsServer } from 'node:https';
@@ -10,6 +9,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import WebSocket, { WebSocketServer } from 'ws';
+import { startMediaServer } from './media-server-fixture.mjs';
 
 const flags = new Set();
 let commandIndex = 2;
@@ -38,28 +38,6 @@ async function close(server) {
   await new Promise((resolve) => server.close(resolve));
 }
 
-async function multicastAddress(addresses) {
-  const socket = createSocket('udp4');
-  try {
-    const ready = once(socket, 'listening');
-    socket.bind(0);
-    await ready;
-    const errors = [];
-    for (const { address } of addresses) {
-      try {
-        socket.setMulticastInterface(address);
-        socket.addMembership('239.255.255.250', address);
-        return address;
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-    throw new AggregateError(errors, 'The DLNA smoke fixture requires a non-internal private IPv4 interface that can join the SSDP multicast group.');
-  } finally {
-    await new Promise((resolve) => socket.close(resolve));
-  }
-}
-
 async function waitForApp(base, app) {
   for (let attempt = 0; attempt < 100; attempt++) {
     if (app.exitCode !== null || app.signalCode !== null) throw new Error('The app exited during startup.');
@@ -83,6 +61,7 @@ let exited;
 let imageServer;
 let tvHttps;
 let tvServer;
+let mediaServer;
 try {
   const executable = portable ? join(bundle, basename(command)) : command;
   if (portable) {
@@ -138,8 +117,11 @@ try {
     address?.family === 'IPv4' && /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(address.address)
   );
   assert(tvInterfaces.length, 'The WebOS smoke fixture requires an existing private IPv4 interface.');
-  const tvAddress = dlna ? await multicastAddress(tvInterfaces.filter(({ internal }) => !internal)) : tvInterfaces[0].address;
-  if (dlna) console.log('The DLNA fixture IPv4 interface can join the SSDP multicast group.');
+  if (dlna) {
+    mediaServer = await startMediaServer(tvInterfaces.filter(({ internal }) => !internal).map(({ address }) => address));
+    console.log('The DLNA fixture received local SSDP multicast on its test interface.');
+  }
+  const tvAddress = mediaServer?.address ?? tvInterfaces[0].address;
   await listen(tvHttps, 3001, tvAddress);
   await writeFile(tvsFile, JSON.stringify([{ name: 'Test display', ip: '127.0.0.1' }, { name: 'Session display', ip: tvAddress, 'client-key': 'smoke-key' }]));
   await writeFile(pagesFile, JSON.stringify(savedPages));
@@ -172,11 +154,9 @@ try {
   const tvsBody = await tvs.text();
   assert.match(tvsBody, /Test display/);
   const request = (path) => fetch(base + path, { signal: AbortSignal.timeout(12_000) });
-  if (dlna) {
+  if (mediaServer) {
     assert.equal(JSON.parse(tvsBody).music, true, 'DLNA playback must be enabled.');
-    const media = await request('/api/media');
-    assert.equal(media.status, 200);
-    assert.ok(Array.isArray(await media.json()), 'The media route must return an array.');
+    await mediaServer.waitForDiscovery(base);
   }
   const pages = await fetch(`${base}/api/pages`);
   assert.equal(pages.status, 200);
@@ -220,7 +200,7 @@ try {
   assert.ok(doc.paths['/api/sessions/{sid}'], 'the remote routes are described');
   if (dlna) {
     assert.ok(doc.paths['/api/players/{id}'], 'the player route is described when DLNA is enabled');
-    console.log('DLNA smoke passed: music=true, GET /api/media returned an array, and OpenAPI describes the player route.');
+    console.log('DLNA smoke passed: music=true, GET /api/media found the fixture by UUID and name, and OpenAPI describes the player route.');
   } else {
     assert.equal(doc.paths['/api/players/{id}'], undefined, 'music is off, so its routes are not described');
   }
@@ -316,7 +296,7 @@ try {
       tvServer.close();
     }
     imageServer?.closeAllConnections();
-    await Promise.all([close(imageServer), close(tvHttps)]);
+    await Promise.all([close(imageServer), close(tvHttps), mediaServer?.close()]);
     await rm(dir, { recursive: true, force: true });
   }
 }
