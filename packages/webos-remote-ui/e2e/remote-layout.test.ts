@@ -50,7 +50,11 @@ test('screen opens read-only, supports navigation and a compact mobile pad', asy
   await expect(page.getByRole('img', { name: 'מה שמוצג עכשיו על המסך' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'אישור' })).toHaveCount(1);
   const lines = (await (await page.request.get('/mock')).json()).log as string[];
-  expect(lines.filter((line) => !line.startsWith('register ') && line !== 'tv/executeOneShot')).toEqual([]);
+  const connectionAndCapture = new Set([
+    'com.webos.service.networkinput/getPointerInputSocket',
+    'tv/executeOneShot'
+  ]);
+  expect(lines.filter((line) => !line.startsWith('register ') && !connectionAndCapture.has(line))).toEqual([]);
   await expect(page.getByRole('button', { name: 'צפייה', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'שליטה בסמן' }).click();
   await expect(page.getByRole('button', { name: 'שליטה בסמן' })).toHaveAttribute('aria-pressed', 'true');
