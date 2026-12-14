@@ -6,8 +6,10 @@
   import { music } from '$lib/music.svelte';
   import { remote } from '$lib/remote.svelte';
   import { goToTv, updateTvId } from '$lib/ui-navigation';
+  import { tvTabs, type TvTab } from 'app/contract';
   import { decodeTvId } from '$lib/ui-paths';
   import { loadLastTv } from '$lib/tv-list';
+  import BottomNav from './BottomNav.svelte';
   import NowPlaying from './NowPlaying.svelte';
 
   let { children } = $props();
@@ -16,6 +18,20 @@
   const target = $derived(tvId ? remote.findTv(tvId) : undefined);
   const musicTv = $derived(remote.music && remote.selected ? remote.selected.id : null);
   const settings = $derived(page.route.id?.startsWith('/settings'));
+  const selected = $derived(target && remote.selected?.id === target.id ? target : undefined);
+  const requestedTab = $derived(tvTabs.find((item) => item === page.params.tab) ?? (page.params.server !== undefined ? 'music' : 'remote'));
+  const tab = $derived(selected?.dlnaOnly && requestedTab === 'remote' ? 'music' : requestedTab);
+  const tabs = $derived(!selected ? [] : tvTabs.filter((item) => {
+    if (item === 'remote') return !selected.dlnaOnly;
+    if (item === 'apps') return remote.connectionId !== null;
+    return remote.music;
+  }));
+  const showPlayer = $derived(!!selected && !!musicTv && music.visible);
+  let footerHeight = $state(0);
+
+  function navigate(tab: TvTab) {
+    if (selected) void goToTv(selected.id, tab);
+  }
 
   $effect(() => {
     const route = page.route.id;
@@ -71,26 +87,57 @@
 
 <svelte:document {onvisibilitychange} />
 
-{@render children()}
+<div style:--footer-height={tabs.length || showPlayer ? `${footerHeight}px` : 'env(safe-area-inset-bottom)'}>
+  {@render children()}
 
-{#if musicTv && !settings}<NowPlaying />{/if}
+  <div class="dock" class:docked={tabs.length || showPlayer}>
+    <div class="notice" role="status">
+      {#if remote.notice}<p>{remote.notice}</p>{/if}
+    </div>
 
-<div class="notice" class:raised={music.visible && !settings} role="status">
-  {#if remote.notice}<p>{remote.notice}</p>{/if}
+    {#if tabs.length || showPlayer}
+      <div class="footer" bind:offsetHeight={footerHeight}>
+        {#if showPlayer}
+          {#key musicTv}<NowPlaying />{/key}
+        {/if}
+        {#if tabs.length}
+          <BottomNav {tabs} current={tab} queueCount={music.player.entries.length} onnavigate={navigate} />
+        {/if}
+      </div>
+    {/if}
+  </div>
 </div>
 
 <style>
-  .notice {
+  .dock {
     position: fixed;
-    inset-block-end: calc(1rem + env(safe-area-inset-bottom));
-    inset-inline: 1rem;
-    display: grid;
-    justify-items: center;
+    inset-block-end: 0;
+    inset-inline: max(env(safe-area-inset-right), env(safe-area-inset-left));
+    z-index: 2;
+    inline-size: min(100% - 2 * max(env(safe-area-inset-right), env(safe-area-inset-left)), 27rem);
+    margin-inline: auto;
     pointer-events: none;
   }
 
-  .notice.raised {
-    inset-block-end: calc(9rem + env(safe-area-inset-bottom));
+  .footer {
+    overflow: hidden;
+    padding-block-end: env(safe-area-inset-bottom);
+    border-radius: 1rem 1rem 0 0;
+    background: var(--surface);
+    box-shadow: 0 -0.15rem 0.85rem rgb(5 20 22 / 0.15);
+    pointer-events: auto;
+  }
+
+  .notice {
+    position: absolute;
+    inset-block-end: calc(0.75rem + env(safe-area-inset-bottom));
+    inset-inline: 0.75rem;
+    display: grid;
+    justify-items: center;
+  }
+
+  .docked .notice {
+    inset-block-end: calc(100% + 0.5rem);
   }
 
   .notice p {

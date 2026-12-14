@@ -2,23 +2,20 @@
   import { untrack } from 'svelte';
   import { replaceState } from '$app/navigation';
   import { page } from '$app/state';
-  import { music } from '$lib/music.svelte';
   import { remote } from '$lib/remote.svelte';
   import { t } from '$lib/texts';
   import type { Tv } from '$lib/tv-list';
   import { closeChild, goToTv, homePath, openChild, openTvList, settingsPath, tvPath } from '$lib/ui-navigation';
-  import { tvTabs, type RemoteActivity, type TvTab } from 'app/contract';
+  import type { RemoteActivity, TvTab } from 'app/contract';
   import { decodeTvId } from '$lib/ui-paths';
   import AppsView from './AppsView.svelte';
-  import Icon from './Icon.svelte';
   import KeyboardSheet from './KeyboardSheet.svelte';
   import MediaBrowser from './MediaBrowser.svelte';
   import MessageSheet from './MessageSheet.svelte';
-  import NowPlaying from './NowPlaying.svelte';
   import PageSheet from './PageSheet.svelte';
-  import PowerOffSheet from './PowerOffSheet.svelte';
   import QueueView from './QueueView.svelte';
   import RemotePad from './RemotePad.svelte';
+  import RemoteTools from './RemoteTools.svelte';
   import ScreenView from './ScreenView.svelte';
   import StatusCard from './StatusCard.svelte';
   import TvPicker from './TvPicker.svelte';
@@ -39,19 +36,11 @@
   const returnToScreen = $derived(!!dialog && screenPath !== undefined && page.state.returnTo === screenPath);
   const showScreen = $derived(activity === 'screen' || returnToScreen);
   const tab = $derived(selected?.dlnaOnly && requestedTab === 'remote' ? 'music' : requestedTab);
-  const labels: Record<TvTab, string> = { remote: t.tabRemote, apps: t.tabApps, music: t.tabMusic, queue: t.tabQueue };
-  const tabs = $derived(tvTabs.filter((id) => {
-    if (id === 'remote') return !selected?.dlnaOnly;
-    if (id === 'apps') return connected;
-    return !!selected && remote.music;
-  }));
   const unavailable = $derived(!!selected && (
     (selected.dlnaOnly && (requestedTab === 'apps' || !!activity)) ||
     ((tab === 'music' || tab === 'queue') && !remote.music)
   ));
 
-  let powerOffConnection = $state<number | null>(null);
-  const closePowerOff = () => (powerOffConnection = null);
   let openedPath: string | undefined;
   let openedConnection: number | null = null;
 
@@ -68,6 +57,7 @@
   });
 
   function choose(tv: Tv) {
+    if (selected?.id === tv.id) return;
     const next = tv.dlnaOnly
       ? (tab === 'queue' ? 'queue' : 'music')
       : (tab === 'apps' || ((tab === 'music' || tab === 'queue') && remote.music) ? tab : 'remote');
@@ -78,10 +68,6 @@
     }
     if (page.url.pathname === homePath) replaceState('', { chooseTv: true });
     void goToTv(tv.id, next);
-  }
-
-  function goToTab(id: TvTab) {
-    if (selected) void goToTv(selected.id, id);
   }
 
   function openActivity(id: RemoteActivity) {
@@ -99,26 +85,11 @@
   }
 </script>
 
-<main class:wide={tab === 'remote' && connected && showScreen} class:playing={music.visible}>
+<main class:wide={tab === 'remote' && connected && showScreen}>
   <header>
     <h1>{t.title}</h1>
-    <TvPicker selectedId={selected?.id} onpick={choose} onsettings={() => void openChild(settingsPath())} />
-    {#if tabs.length > 1}
-      <div class="tabs" role="group" aria-label={t.tabs}>
-        {#each tabs as id (id)}
-          <button type="button" aria-pressed={tab === id} onclick={() => goToTab(id)}>
-            {labels[id]}{id === 'queue' && music.player.entries.length ? ` (${music.player.entries.length})` : ''}
-          </button>
-        {/each}
-      </div>
-    {/if}
-    {#if connected && (tab === 'remote' || tab === 'apps')}
-      <div class="bar">
-        <span class="status">{t.status.connected}</span>
-        <button type="button" class="leave" onclick={disconnect}>{t.disconnect}</button>
-        <button type="button" class="off" onclick={() => (powerOffConnection = connection)}><Icon name="power" size={20} />{t.turnOff}</button>
-      </div>
-    {/if}
+    <TvPicker {target} {selected} {connection} showList={!tvId} onpick={choose}
+      onsettings={() => void openChild(settingsPath())} ondisconnect={disconnect} />
   </header>
 
   {#if tvId && !target && remote.listReady}
@@ -141,16 +112,13 @@
     {/if}
     <div class="controls">
       <RemotePad />
-      <div class="tools">
-        <button type="button" class="key" aria-pressed={showScreen} onclick={() => showScreen ? closeActivity() : openActivity('screen')}>
-          <Icon name="screen" />{t.screen}
-        </button>
-        <button type="button" class="key" onclick={() => openActivity('keyboard')}><Icon name="keyboard" />{t.keyboard}</button>
-        <button type="button" class="key" onclick={() => openActivity('message')}><Icon name="message" />{t.message}</button>
-        <button type="button" class="key" onclick={() => openActivity('page')}><Icon name="page" />{t.openPage}</button>
-      </div>
+      <RemoteTools {showScreen}
+        onscreen={() => showScreen ? closeActivity() : openActivity('screen')}
+        onkeyboard={() => openActivity('keyboard')}
+        onmessage={() => openActivity('message')}
+        onpage={() => openActivity('page')} />
     </div>
-  {:else}
+  {:else if tvId || !remote.tvs.length || remote.listFailed}
     <StatusCard />
   {/if}
 </main>
@@ -165,8 +133,6 @@
       <PageSheet onclose={closeActivity} />
     {/if}
   {/key}
-{:else if connected && powerOffConnection === connection}
-  <PowerOffSheet onclose={closePowerOff} />
 {/if}
 
 <style>
@@ -178,34 +144,8 @@
     inline-size: min(100%, 27rem);
     min-block-size: 100dvh;
     margin-inline: auto;
-    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
-  }
-
-  main.playing {
-    padding-block-end: calc(9.5rem + env(safe-area-inset-bottom));
-  }
-
-  .tabs {
-    display: flex;
-    gap: 0.25rem;
-    padding: 0.25rem;
-    border-radius: 1rem;
-    background: var(--surface);
-  }
-
-  .tabs button {
-    flex: 1;
-    min-inline-size: 0;
-    min-block-size: 2.75rem;
-    padding-inline: 0.25rem;
-    overflow-wrap: anywhere;
-    border-radius: 0.8rem;
-    background: transparent;
-  }
-
-  .tabs button[aria-pressed='true'] {
-    background: var(--key-down);
-    font-weight: 600;
+    padding-block: calc(0.75rem + env(safe-area-inset-top)) calc(0.75rem + var(--footer-height));
+    padding-inline: max(1rem, env(safe-area-inset-right), env(safe-area-inset-left));
   }
 
   h1 {
@@ -224,52 +164,6 @@
     gap: 0.5rem;
   }
 
-  .bar {
-    display: flex;
-    align-items: center;
-  }
-
-  .status {
-    display: flex;
-    margin-inline-end: auto;
-    align-items: center;
-    gap: 0.5rem;
-    color: var(--soft);
-  }
-
-  .status::before {
-    content: '';
-    inline-size: 0.6rem;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    background: var(--accent);
-  }
-
-  .leave,
-  .off {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    min-block-size: 2.75rem;
-    padding: 0 0.9rem;
-    border-radius: 0.9rem;
-    background: transparent;
-    font-weight: 600;
-  }
-
-  .leave {
-    color: var(--ink);
-  }
-
-  .off {
-    color: var(--danger);
-  }
-
-  .leave:active,
-  .off:active {
-    background: var(--key-down);
-  }
-
   .wide {
     --dpad: 11.5rem;
   }
@@ -286,32 +180,9 @@
     gap: 0.75rem;
   }
 
-  .tools {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.5rem;
-    inline-size: 100%;
-    max-inline-size: 25rem;
-    margin-inline: auto;
-  }
-
-  .tools .key {
-    flex-direction: column;
-    gap: 0.1rem;
-    min-block-size: 3.75rem;
-    padding-inline: 0.25rem;
-    background: var(--surface);
-    font-size: 0.85rem;
-  }
-
-  .tools .key[aria-pressed='true'] {
-    background: var(--accent);
-    color: var(--accent-ink);
-  }
-
   @media (min-width: 60rem) {
     main {
-      padding-block-start: 1.5rem;
+      padding-block-start: calc(1.5rem + env(safe-area-inset-top));
     }
 
     main.wide {

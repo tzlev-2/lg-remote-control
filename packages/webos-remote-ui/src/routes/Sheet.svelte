@@ -1,8 +1,10 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { t } from '$lib/texts';
+  import Icon from './Icon.svelte';
 
-  type Props = { title: string; onclose: () => void; children: Snippet };
-  let { title, onclose, children }: Props = $props();
+  type Props = { title: string; onclose: () => void; children: Snippet; dismissButton?: boolean };
+  let { title, onclose, children, dismissButton = false }: Props = $props();
 
   function open(node: HTMLDialogElement) {
     node.showModal();
@@ -17,7 +19,12 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog {@attach open} aria-label={title} {onclose} {onclick}>
   <div>
-    <h2>{title}</h2>
+    <header>
+      <h2>{title}</h2>
+      {#if dismissButton}
+        <button type="button" class="key" aria-label={t.close} onclick={onclose}><Icon name="close" size={20} /></button>
+      {/if}
+    </header>
     {@render children()}
   </div>
 </dialog>
@@ -41,7 +48,21 @@
   div {
     display: grid;
     gap: 0.75rem;
-    padding: 1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom));
+    padding-block: 1.25rem calc(1.25rem + env(safe-area-inset-bottom));
+    padding-inline: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  header button {
+    min-block-size: 2.75rem;
+    inline-size: 2.75rem;
+    padding: 0;
   }
 
   h2 {

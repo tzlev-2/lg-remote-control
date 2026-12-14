@@ -1,93 +1,246 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { remote } from '$lib/remote.svelte';
   import type { Tv } from '$lib/tv-list';
   import { t } from '$lib/texts';
   import Icon from './Icon.svelte';
+  import PowerOffSheet from './PowerOffSheet.svelte';
+  import Sheet from './Sheet.svelte';
 
-  let {
-    selectedId, onpick, onsettings
-  }: { selectedId?: string; onpick: (tv: Tv) => void; onsettings: () => void } = $props();
+  let { target, selected, connection, showList, onpick, onsettings, ondisconnect }: {
+    target?: Tv;
+    selected?: Tv;
+    connection: number | null;
+    showList: boolean;
+    onpick: (tv: Tv) => void;
+    onsettings: () => void;
+    ondisconnect: () => void;
+  } = $props();
 
-  /** מעל ארבעה מסכים השורה נגללת, והמסך שנבחר נשאר גלוי. */
-  const many = $derived(remote.tvs.length > 4);
+  let trigger = $state<HTMLButtonElement>();
+  let pickerOpen = $state(false);
+  let powerConnection = $state<number | null>(null);
 
-  function reveal(selected: boolean) {
-    return (node: HTMLElement) => {
-      if (selected) node.scrollIntoView({ block: 'nearest', inline: 'center' });
-    };
+  const phase = $derived(selected ? remote.phase : 'idle');
+  const pending = $derived(phase === 'checking' || phase === 'connecting' || phase === 'waking' || phase === 'prompt');
+  const status = $derived(
+    target?.dlnaOnly ? t.playerOnly
+      : connection !== null ? t.status.connected
+      : !selected || pending ? t.connecting
+      : t.disconnected
+  );
+  const tvs = $derived(target && !remote.tvs.some((tv) => tv.id === target.id) ? [...remote.tvs, target] : remote.tvs);
+
+  async function restoreFocus() {
+    await tick();
+    trigger?.focus();
   }
+
+  function closePicker() {
+    pickerOpen = false;
+    void restoreFocus();
+  }
+
+  function choose(tv: Tv) {
+    closePicker();
+    onpick(tv);
+  }
+
+  function openPowerOff() {
+    pickerOpen = false;
+    powerConnection = connection;
+  }
+
+  function closePowerOff() {
+    powerConnection = null;
+    void restoreFocus();
+  }
+
+  $effect(() => {
+    if (powerConnection !== null && powerConnection !== connection) closePowerOff();
+  });
 </script>
 
-<div class="bar">
-  <nav aria-label={t.pickTv} class:many>
-    {#each remote.tvs as tv (tv.id)}
-      <button type="button" aria-pressed={selectedId === tv.id} {@attach reveal(selectedId === tv.id)} onclick={() => onpick(tv)}>
-        {tv.name}
+{#snippet devices(title: string, current?: string)}
+  <nav class="devices" class:scrollable={!showList} aria-label={title}>
+    {#each tvs as tv (tv.id)}
+      <button type="button" class="key device" aria-pressed={current === tv.id} onclick={() => choose(tv)}>
+        <Icon name={tv.dlnaOnly ? 'music' : 'screen'} size={20} />
+        <bdi>{tv.name}</bdi>
+        {#if current === tv.id}
+          <span class="device-status">{status}</span>
+          <Icon name="check" size={18} />
+        {:else if tv.dlnaOnly}
+          <span class="device-status">{t.playerOnly}</span>
+        {/if}
       </button>
     {/each}
   </nav>
+{/snippet}
+
+<div class="top">
+  {#if !showList}
+    <button type="button" class="trigger" bind:this={trigger} aria-haspopup="dialog" aria-expanded={pickerOpen} onclick={() => (pickerOpen = true)}>
+      {#if target}
+        <span class="dot" class:connected={connection !== null} class:pending={pending} aria-hidden="true"></span>
+        <bdi>{target.name}</bdi>
+        <span class="status" aria-live="polite">{status}</span>
+      {:else}
+        <span class="label">{t.displays}</span>
+      {/if}
+      <Icon name="down" size={18} />
+    </button>
+  {:else if tvs.length && !remote.listFailed}
+    <h2>{t.pickTvFirst}</h2>
+  {/if}
   <button type="button" class="settings" aria-label={t.settings} title={t.settings} onclick={onsettings}><Icon name="gear" /></button>
 </div>
 
+{#if showList}
+  {@render devices(t.pickTv)}
+{:else if pickerOpen}
+  <Sheet title={t.displays} onclose={closePicker} dismissButton>
+    {#if tvs.length}
+      {@render devices(t.pickTv, target?.id)}
+    {:else}
+      <p>{remote.listFailed ? t.listFailed : remote.listReady ? t.myTvsNone : t.listLoading}</p>
+    {/if}
+    {#if selected}
+      <div class="actions">
+        <button type="button" class="key" onclick={() => { closePicker(); ondisconnect(); }}>{t.disconnect}</button>
+        {#if connection !== null}
+          <button type="button" class="key power" onclick={openPowerOff}><Icon name="power" size={20} />{t.turnOffDisplay}</button>
+        {/if}
+      </div>
+    {/if}
+  </Sheet>
+{:else if connection !== null && powerConnection === connection}
+  <PowerOffSheet name={selected?.name} onclose={closePowerOff} />
+{/if}
+
 <style>
-  .bar,
-  nav {
+  .top {
     display: flex;
-    gap: 0.4rem;
+    align-items: center;
+    gap: 0.5rem;
   }
 
-  nav {
+  h2 {
     flex: 1;
-    min-inline-size: 0;
+    margin: 0;
+    font-size: 1.2rem;
   }
 
-  .many {
-    overflow-x: auto;
-    border-radius: 0.9rem;
-    scrollbar-width: none;
-  }
-
-  button {
-    flex: 1;
-    min-block-size: 2.9rem;
-    padding: 0 0.4rem;
-    border-radius: 0.9rem;
+  .trigger,
+  .settings {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 2.75rem;
+    border-radius: 0.85rem;
     background: var(--surface);
-    line-height: 1.15;
   }
 
-  .many button {
-    flex: 0 0 auto;
-    inline-size: 5.25rem;
-  }
-
-  nav button {
+  .trigger {
+    flex: 1;
     min-inline-size: 0;
-    overflow-wrap: anywhere;
+    gap: 0.5rem;
+    padding-inline: 0.75rem;
+    text-align: start;
   }
 
-  button:focus-visible {
-    outline-offset: -3px;
+  .trigger bdi,
+  .label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: match-parent;
+    font-weight: 650;
   }
 
-  button[aria-pressed='true'] {
+  .status,
+  .device-status {
+    color: var(--soft);
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+
+  .dot {
+    flex: 0 0 0.55rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--soft);
+  }
+
+  .dot.connected {
     background: var(--accent);
-    color: var(--accent-ink);
-    font-weight: 600;
   }
 
-  /* בטלפון כל מילה בשורה משלה, כדי ששמות כל המסכים ייראו אותו דבר. */
-  @media (max-width: 30rem) {
-    button {
-      min-block-size: 3.25rem;
-      word-spacing: 100vw;
-    }
+  .dot.pending {
+    background: transparent;
+    border: 2px solid var(--accent);
   }
 
   .settings {
-    flex: 0 0 2.9rem;
-    display: grid;
-    place-items: center;
+    flex: 0 0 2.75rem;
+    margin-inline-start: auto;
     padding: 0;
+  }
+
+  .devices {
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .scrollable {
+    max-block-size: 50dvh;
+    overflow-y: auto;
+  }
+
+  .device:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .device {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    justify-content: stretch;
+    text-align: start;
+  }
+
+  .device bdi {
+    justify-self: start;
+    overflow-wrap: anywhere;
+  }
+
+  .device[aria-pressed='true'] {
+    color: var(--accent);
+    font-weight: 650;
+  }
+
+  .top + .devices .device {
+    background: var(--surface);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    border-block-start: 1px solid var(--line);
+    padding-block-start: 0.75rem;
+  }
+
+  .actions button {
+    flex: 1 0 auto;
+    min-block-size: 2.75rem;
+  }
+
+  .power {
+    color: var(--danger);
+  }
+
+  p {
+    margin: 0;
   }
 </style>
