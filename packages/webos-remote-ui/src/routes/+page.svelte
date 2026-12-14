@@ -20,7 +20,8 @@
   import StatusCard from './StatusCard.svelte';
   import TvPicker from './TvPicker.svelte';
 
-  let sheet = $state<'keyboard' | 'message' | 'off' | { pageConnection: number } | null>(null);
+  type ConnectedSheet = 'message' | 'page';
+  let sheet = $state<'keyboard' | 'off' | { kind: ConnectedSheet; connection: number } | null>(null);
   let showScreen = $state(false);
   const connected = $derived(remote.phase === 'connected');
   const musicTv = $derived(remote.music && remote.selected ? remote.selected.id : null);
@@ -50,9 +51,9 @@
 
   const close = () => (sheet = null);
 
-  function showPageSheet() {
+  function showConnectedSheet(kind: ConnectedSheet) {
     const connection = remote.connectionId;
-    if (connection !== null) sheet = { pageConnection: connection };
+    if (connection !== null) sheet = { kind, connection };
   }
 
   onMount(() => {
@@ -117,8 +118,8 @@
             <Icon name="screen" />{t.screen}
           </button>
           <button type="button" class="key" onclick={() => (sheet = 'keyboard')}><Icon name="keyboard" />{t.keyboard}</button>
-          <button type="button" class="key" onclick={() => (sheet = 'message')}><Icon name="message" />{t.message}</button>
-          <button type="button" class="key" onclick={showPageSheet}><Icon name="page" />{t.openPage}</button>
+          <button type="button" class="key" onclick={() => showConnectedSheet('message')}><Icon name="message" />{t.message}</button>
+          <button type="button" class="key" onclick={() => showConnectedSheet('page')}><Icon name="page" />{t.openPage}</button>
         </div>
       </div>
     {:else}
@@ -129,10 +130,12 @@
 
 {#if sheet === 'keyboard' && connected}
   <KeyboardSheet onclose={close} />
-{:else if sheet === 'message' && connected}
-  <MessageSheet onclose={close} />
-{:else if sheet && typeof sheet === 'object' && sheet.pageConnection === remote.connectionId}
-  <PageSheet onclose={close} />
+{:else if sheet && typeof sheet === 'object' && sheet.connection === remote.connectionId}
+  {#if sheet.kind === 'message'}
+    <MessageSheet onclose={close} />
+  {:else}
+    <PageSheet onclose={close} />
+  {/if}
 {:else if sheet === 'off' && connected}
   <PowerOffSheet onclose={close} />
 {/if}

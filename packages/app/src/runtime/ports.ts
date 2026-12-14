@@ -1,4 +1,5 @@
 import type { UpgradeWebSocket } from 'hono/ws';
+import type { NetworkInterfaceInfo } from 'node:os';
 
 interface TvSocketEvents {
   open(): void;
@@ -14,6 +15,7 @@ export interface Runtime {
   compareMediaNames(left: string, right: string): number;
   readStaticFile(path: string): Promise<Response | null>;
   readTextFile(path: string): Promise<string | null>;
+  networkInterfaces(): Record<string, NetworkInterfaceInfo[] | undefined>;
   connectTv: ConnectTv;
   fetchImage(url: URL, init: RequestInit): Promise<Response>;
 }

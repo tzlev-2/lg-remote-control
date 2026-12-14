@@ -1,3 +1,4 @@
+import { networkInterfaces } from 'node:os';
 import { createBunWebSocket } from 'hono/bun';
 import { readTextFile } from './io/read-text-file.ts';
 import type { Runtime } from './ports.ts';
@@ -8,6 +9,7 @@ export function createBunRuntime() {
   const runtime: Runtime = {
     upgradeWebSocket,
     readTextFile,
+    networkInterfaces: () => networkInterfaces(),
     compareMediaNames: (left, right) => collator.compare(left, right),
     async readStaticFile(path) {
       const file = Bun.file(path);

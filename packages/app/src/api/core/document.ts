@@ -1,7 +1,7 @@
 import type { ApiSection, OpenApiDocument, PathItem, Schema } from '../../contract/index.ts';
 
 /** Version of the API description. Raise it when a route or a field changes. */
-export const API_VERSION = '1.0.0';
+export const API_VERSION = '1.1.0';
 
 const DESCRIPTION = `Control LG webOS TVs on the local network and play music from DLNA media servers on them.
 

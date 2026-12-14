@@ -7,7 +7,7 @@ A session is one connection from the server to one TV. Opening it takes a few se
 ## The whole flow
 
 ```bash
-TV=Basement
+TV=Example-TV
 S=$(curl -s -X POST "$BASE/api/tvs/$TV/sessions" | jq -r .session)
 
 cmd() { curl -s -X POST "$BASE/api/sessions/$S" -H 'content-type: application/json' -d "$1"; echo; }
@@ -21,7 +21,7 @@ curl -s -X DELETE "$BASE/api/sessions/$S"
 Opening answers 201:
 
 ```json
-{ "session": "5f0c2e1a-7d4b-4a52-9a3e-0c6f1b2d3e4f", "tv": "Basement", "expiresIn": 300 }
+{ "session": "5f0c2e1a-7d4b-4a52-9a3e-0c6f1b2d3e4f", "tv": "Example-TV", "expiresIn": 300 }
 ```
 
 ## Rules
@@ -31,6 +31,12 @@ Opening answers 201:
 - **One command at a time.** Wait for the answer before sending the next one. Commands that read something (`volume`, `listApps`, `foregroundApp`, `screenshot`, `call`) add their fields to `{"ok": true}`.
 - **The TV must be on.** Opening a session to a TV that is off fails with 504. Turn it on first; see [Playing music](playback.md#turn-a-tv-on).
 - **The TV must be paired.** Pairing happens once, from the web remote, by a person next to the TV who approves the prompt on screen. If the saved key stops working, opening answers 409 and the TV may show a pairing prompt; an agent cannot approve it.
+
+## Show a full-screen message
+
+1. With the `ui` module enabled, call `GET /api/screen?tv=<id>` with the URL-encoded TV ID from `GET /api/tvs`. The response contains `{ "base": "http://192.0.2.10:3006" }`. The server uses `SCREEN_BASE_URL` when configured. Otherwise it selects a local IPv4 interface on the TV's subnet and uses `PORT`. A 503 response means the server could not provide a usable base.
+2. Append `/screen` to the base. For a TV browser, encode a JSON object with `text` (up to 500 UTF-16 code units) and optional `title` (up to 80) as UTF-8 bytes and then unpadded Base64URL. Pass the result as the `message` query parameter. This preserves punctuation and line breaks if the TV decodes the target URL before parsing the query. The route also accepts plain URL-encoded `text` and `title` when `message` is absent. The TV loads the URL directly, and the message may appear in browser history or access logs.
+3. Use `listApps` to verify that `com.webos.app.browser` is available. Send `launch` with that ID and the message URL as `params.target`. To remove the message, send `closeApp` with the same ID.
 
 ## Commands
 

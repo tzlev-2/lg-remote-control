@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { networkInterfaces } from 'node:os';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { getMimeType } from 'hono/utils/mime';
@@ -16,6 +17,8 @@ export function createNodeRuntime() {
   const runtime: Runtime = {
     upgradeWebSocket,
     readTextFile,
+    // scriptc lowers the direct invocation of node:os.networkInterfaces.
+    networkInterfaces: () => networkInterfaces(),
     compareMediaNames,
     async readStaticFile(path) {
       try {

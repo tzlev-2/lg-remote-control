@@ -30,6 +30,8 @@ import { createSessions } from './remote/io/sessions.ts';
 import { remoteRoutes } from './remote/server/routes.ts';
 import { sessionRoutes } from './remote/server/sessions.ts';
 import type { Runtime } from './runtime/ports.ts';
+import { screenApi } from './screen/core/api-doc.ts';
+import { screen } from './screen/server/routes.ts';
 import { findNeighbor, isPrivateIp, openTvs, tvId, tvTargets, type FindNeighbor, type Tv, type TvStore } from './tvs/index.ts';
 import { tvsApi } from './tvs/core/api-doc.ts';
 import { listTvs } from './tvs/server/list.ts';
@@ -48,7 +50,7 @@ export function apiSections(on: { remote: boolean; power: boolean; music: boolea
     ...(on.power ? [powerApi] : []),
     ...(on.music ? [mediaApi, playbackApi] : []),
     ...(on.music && on.presets ? [presetsApi] : []),
-    ...(on.ui ? [pagesApi] : []),
+    ...(on.ui ? [pagesApi, screenApi] : []),
     imagesApi
   ];
 }
@@ -110,7 +112,15 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
     if (config.modules.has('presets')) app.route('/', presets(presetLoader(config.presetsFile), players, targets, idOf));
   }
   const ui = config.modules.has('ui');
-  if (ui) app.route('/', pages(() => runtime.readTextFile(config.pagesFile)));
+  if (ui) {
+    app.route('/', pages(() => runtime.readTextFile(config.pagesFile)));
+    app.route('/', screen({
+      baseUrl: config.screenBaseUrl,
+      port: config.port,
+      findTvIp: (id) => targets().find(({ tv }) => idOf(tv) === id)?.tv.ip,
+      networkInterfaces: runtime.networkInterfaces
+    }));
+  }
   app.route('/', images(runtime.fetchImage, (host) =>
     tvs.all().some((tv) => tv.ip === host) || !!relay?.isOpen(host) || [...(watcher?.devices.values() ?? [])].some((device) => device.address === host)
   ));

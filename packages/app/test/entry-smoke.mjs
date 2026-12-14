@@ -116,6 +116,7 @@ try {
   const port = await listen(reservation);
   await close(reservation);
   const env = { ...process.env, PORT: String(port), MODULES: 'ui,webos' };
+  delete env.SCREEN_BASE_URL;
   if (portable) {
     delete env.UI_DIR;
     delete env.TVS_FILE;
@@ -126,14 +127,13 @@ try {
     env.TVS_FILE = tvsFile;
     env.PAGES_FILE = pagesFile;
   }
-  app = spawn(executable, args, {
-    cwd: portable ? dir : undefined,
-    stdio: 'inherit',
-    env
-  });
-  exited = once(app, 'exit');
-  // Surface spawn errors here even if startup is still retrying its HTTP probe.
-  void exited.catch(() => {});
+  function launchApp(appEnv) {
+    app = spawn(executable, args, { cwd: portable ? dir : undefined, stdio: 'inherit', env: appEnv });
+    exited = once(app, 'exit');
+    // Surface spawn errors here even if startup is still retrying its HTTP probe.
+    void exited.catch(() => {});
+  }
+  launchApp(env);
   const base = `http://127.0.0.1:${port}`;
   const tvs = await waitForApp(base, app);
   assert.equal(tvs.status, 200);
@@ -142,6 +142,21 @@ try {
   assert.equal(pages.status, 200);
   assert.deepEqual(await pages.json(), savedPages);
   const request = (path) => fetch(base + path, { signal: AbortSignal.timeout(12_000) });
+
+  // Compare the app's networkInterfaces() result to the Node process running the fixture.
+  const screenBase = await request('/api/screen?tv=Session%20display');
+  const screenBaseBody = await screenBase.json();
+  assert.equal(screenBase.status, 200, `The app could not enumerate a matching IPv4 interface: ${JSON.stringify(screenBaseBody)}`);
+  assert.deepEqual(screenBaseBody, { base: `http://${tvAddress}:${port}` });
+  const screenPage = await request('/screen?text=Hello+%26+%3Cscript%3E%0A%D7%A9%D7%9C%D7%95%D7%9D&title=Example');
+  assert.equal(screenPage.status, 200);
+  assert.match(screenPage.headers.get('content-type'), /^text\/html\b/);
+  assert.match(await screenPage.text(), /<title>Example<\/title>[\s\S]*Hello &amp; &lt;script&gt;\nשלום/);
+  const launchMessage = { text: 'שלום & <בדיקה>\nLG screen check', title: 'Example & Test' };
+  const encodedMessage = Buffer.from(JSON.stringify(launchMessage), 'utf8').toString('base64url');
+  const launchedPage = await request(decodeURIComponent(`/screen?message=${encodedMessage}`));
+  assert.equal(launchedPage.status, 200);
+  assert.match(await launchedPage.text(), /<title>Example &amp; Test<\/title>[\s\S]*שלום &amp; &lt;בדיקה&gt;\nLG screen check/);
 
   const index = await request('/');
   assert.equal(index.status, 200);
@@ -231,8 +246,22 @@ try {
   } finally {
     socket.terminate();
   }
-  if (portable) console.log('Relocated binary loaded the bundled UI and adjacent TV configuration without path overrides.');
-  console.log('Entry smoke passed: TV list, UI, manifest, immutable JS, missing asset, API description and guides, self-signed HTTPS image, WSS relay round trip, ping/pong, agent session (toast, button and pointer move), and WebSocket closes 1000/1008.');
+  if (portable) {
+    console.log('Relocated binary loaded the bundled UI and adjacent TV configuration without path overrides.');
+    app.kill();
+    await exited;
+    const overridePort = await listen(reservation);
+    await close(reservation);
+    const overrideBase = new URL(base);
+    overrideBase.port = String(overridePort);
+    launchApp({ ...env, PORT: String(overridePort), SCREEN_BASE_URL: 'https://example.com/remote/' });
+    const restarted = await waitForApp(overrideBase.origin, app);
+    await restarted.arrayBuffer();
+    const override = await fetch(new URL('/api/screen', overrideBase), { signal: AbortSignal.timeout(12_000) });
+    assert.equal(override.status, 200);
+    assert.deepEqual(await override.json(), { base: 'https://example.com/remote' });
+  }
+  console.log('Entry smoke passed: TV list, UI, manifest, immutable JS, missing asset, screen URL and HTML, API description and guides, self-signed HTTPS image, WSS relay round trip, ping/pong, agent session (toast, button and pointer move), and WebSocket closes 1000/1008.');
 } finally {
   try {
     if (app && app.exitCode === null && app.signalCode === null) app.kill();

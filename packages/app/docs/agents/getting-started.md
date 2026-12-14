@@ -9,7 +9,7 @@ The server controls LG webOS TVs on its local network and plays music from DLNA 
 Every example uses `BASE`, the address of the server, for example:
 
 ```bash
-BASE=http://192.168.1.10:3005
+BASE=http://192.0.2.10:3006
 ```
 
 The port is whatever the server was started with (`PORT`; the default is 3006). Ask for the address if you do not have it.
@@ -22,21 +22,21 @@ curl -s "$BASE/api/tvs"
 
 ```json
 {
-  "tvs": [{ "id": "Basement", "name": "Basement", "label": "Basement TV", "ip": "192.168.1.41", "mac-address": "AA:BB:CC:DD:EE:FF", "wol_broadcast": "192.168.1.255" }],
+  "tvs": [{ "id": "Example-TV", "name": "Example-TV", "label": "Example TV", "ip": "192.0.2.41", "mac-address": "AA:BB:CC:DD:EE:FF", "wol_broadcast": "192.0.2.255" }],
   "found": [],
   "music": true,
   "remote": true
 }
 ```
 
-- `id` is what every other route takes. Put it in the path URL-encoded: an id may contain spaces or colons.
+- Use the `id` when a route asks for a TV ID. URL-encode it in paths and queries because it may contain spaces or colons.
 - `music: true` means the playback routes are on; `remote: true` means the remote-control routes are on. A feature that is off answers 404.
 - An entry with `dlnaOnly: true` is a DLNA player that is not saved: it can play music, but it has no remote control.
 - `found` lists LG TVs on the network that are not saved yet. They need pairing from the web remote, by a person next to the TV.
 
 ## Rules that apply everywhere
 
-- **JSON in, JSON out.** Send `content-type: application/json` with every body.
+- **Request bodies use JSON.** Send `content-type: application/json` with every body. The API reference lists the response content type of each route.
 - **Errors** are `{"error": "…"}` with a status code. The messages are in Hebrew, so decide by the status code. `POST /api/wake` is the exception: it answers `{"status": "error", "message": "…"}`.
 - **No authentication.** The server trusts whoever reaches it.
 - **One request at a time per TV.** Wait for each answer before sending the next command; the TV carries them out in the order they arrive.
@@ -54,6 +54,8 @@ curl -s "$BASE/api/tvs"
 ## All routes
 
 With the `ui` module enabled, `GET /api/pages` lists the saved `{ name, url }` entries for the web remote. Edit `PAGES_FILE` (default `data/pages.json`) to configure them. A missing file gives an empty list.
+
+For a full-screen message in the TV browser, see [Show a full-screen message](remote-sessions.md#show-a-full-screen-message).
 
 <!-- generated:endpoints -->
 | Request | What it does |
@@ -78,6 +80,8 @@ With the `ui` module enabled, `GET /api/pages` lists the saved `{ name, url }` e
 | `GET /api/presets` | List the preset names. |
 | `GET /api/play-preset/{name}` | Toggle a preset: play it, or stop what is playing on its TV. |
 | `GET /api/pages` | List the saved pages available in the web remote. |
+| `GET /api/screen` | Get the base URL the TV can use to load a message page. |
+| `GET /screen` | Render a standalone HTML message page. |
 | `GET /proxy` | Fetch a picture from a known device. |
 <!-- /generated -->
 
