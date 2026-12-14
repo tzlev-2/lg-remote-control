@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import { remote } from '$lib/remote.svelte';
   import { t } from '$lib/texts';
   import { removeTv, renameTv, type Tv } from '$lib/tv-list';
@@ -14,14 +15,14 @@
   async function run(action: () => Promise<unknown>) {
     if (busy) return;
     busy = true;
+    const path = page.url.pathname;
     try {
       await action();
       await remote.refreshList().catch(() => {});
-      onclose();
     } catch {
       remote.notify(t.saveFailed);
-      onclose();
     }
+    if (page.url.pathname === path) onclose();
   }
 
   function submit(event: SubmitEvent) {

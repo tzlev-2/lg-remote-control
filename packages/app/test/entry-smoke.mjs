@@ -181,6 +181,25 @@ try {
   assert.equal(index.status, 200);
   assert.match(index.headers.get('content-type'), /^text\/html\b/);
   await index.arrayBuffer();
+  const shell = await readFile(join(uiDir, '200.html'), 'utf8');
+  for (const path of ['/tv/Test%20display/remote', '/tv/uuid%3Atest/music/server/folder%2Fchild', '/settings/Test%20display']) {
+    const response = await request(path);
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get('content-type'), /^text\/html\b/);
+    assert.equal(await response.text(), shell, path);
+  }
+  const unknownApi = await request('/api/nope');
+  assert.equal(unknownApi.status, 404);
+  assert.match(unknownApi.headers.get('content-type'), /^application\/json\b/);
+  await unknownApi.json();
+  for (const path of ['/ws', '/tv/test/remote/missing.js']) {
+    assert.equal((await request(path)).status, 404, path);
+  }
+  for (const path of ['/v2/tv/test/apps', '/v3/tv/test/apps']) {
+    const response = await fetch(base + path, { redirect: 'manual' });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), '/');
+  }
   const manifest = await request('/manifest.webmanifest');
   assert.equal(manifest.status, 200);
   assert.match(manifest.headers.get('content-type'), /^application\/manifest\+json\b/);

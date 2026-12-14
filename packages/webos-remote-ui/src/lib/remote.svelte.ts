@@ -4,7 +4,7 @@ import { readMessage, type Payload } from 'lg-webos-remote/core';
 import { resolveProxyPath, resolveWebSocketUrl } from './env';
 import { isValidMac } from './network';
 import { t } from './texts';
-import { clearLastTv, fetchTvList, loadLastTv, saveLastTv, type Tv } from './tv-list';
+import { clearLastTv, fetchTvList, saveLastTv, type Tv } from './tv-list';
 import { wakeService } from './wake-service';
 
 /** צעד גדול מזה נבלע במסך. מה שמעבר לו נשלח בתמונה הבאה של הדפדפן, צעד אחד בכל פעם. */
@@ -63,6 +63,8 @@ class RemoteState {
   found = $state<Tv[]>([]);
   music = $state(false);
   listFailed = $state(false);
+  listReady = $state(false);
+  #aliases = new Map<string, string>();
   selected = $state<Tv | null>(null);
   phase = $state<Phase>('idle');
   errorText = $state('');
@@ -92,19 +94,31 @@ class RemoteState {
     } catch {
       this.listFailed = true;
     }
-    if (this.selected) return;
-    const last = loadLastTv();
-    if (!last) return;
-    const tv = this.tvs.find((item) => item.id === last.id);
-    if (tv) this.select(tv);
+  }
+
+  findTv(id: string) {
+    const listedId = this.#aliases.get(id) ?? id;
+    return this.tvs.find((tv) => tv.id === listedId) ?? this.found.find((tv) => tv.id === id);
   }
 
   /** נגני DLNA מצטרפים לרשימה ויוצאים ממנה תוך כדי. */
   async refreshList() {
     const list = await fetchTvList();
+    const selected = this.selected;
+    // Pairing can promote a discovered target to a configured TV during a refresh.
+    if (selected && this.found.some((tv) => tv.id === selected.id) && !list.tvs.some((tv) => tv.id === selected.id)) {
+      const listed = list.tvs.find((tv) => !tv.dlnaOnly && tv.ip === selected.ip);
+      if (listed) {
+        this.#aliases.set(selected.id, listed.id);
+        this.selected = listed;
+        saveLastTv(listed);
+      }
+    }
     this.music = list.music;
     if (JSON.stringify(list.tvs) !== JSON.stringify(this.tvs)) this.tvs = list.tvs;
     if (JSON.stringify(list.found) !== JSON.stringify(this.found)) this.found = list.found;
+    this.listReady = true;
+    this.listFailed = false;
   }
 
   select(tv: Tv) {
@@ -293,8 +307,12 @@ class RemoteState {
 
   /** מתנתק ושוכח את המסך, כדי שרענון לא יתחבר אליו שוב. המסך נשאר דולק. */
   disconnect() {
-    this.selected = null;
     clearLastTv();
+    this.deselect();
+  }
+
+  deselect() {
+    this.selected = null;
     this.#reset('idle');
   }
 
@@ -346,7 +364,7 @@ class RemoteState {
         }
         this.#remote = remote;
         this.phase = 'connected';
-        void this.#useListed(tv, run);
+        if (!this.tvs.some((item) => item.id === tv.id)) void this.refreshList().catch(() => {});
         void remote.closed.then(() => {
           if (this.#remote === remote && this.#poweringOff !== remote) void this.start();
         });
@@ -366,16 +384,6 @@ class RemoteState {
       await sleep(2500);
       if (run !== this.#run) return;
     }
-  }
-
-  /** מסך שזוהה ברשת נכנס לרשימה כשמאשרים אותו, ומכאן ממשיכים איתו. */
-  async #useListed(tv: Tv, run: number) {
-    if (this.tvs.some((item) => item.id === tv.id)) return;
-    await this.refreshList().catch(() => {});
-    const listed = this.tvs.find((item) => item.ip === tv.ip);
-    if (run !== this.#run || !listed) return;
-    this.selected = listed;
-    saveLastTv(listed);
   }
 
   #schedulePointer() {

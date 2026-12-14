@@ -183,6 +183,32 @@ test('קישור שמור לשרת הישן מגיע לממשק', async () => {
   for (const path of ['/v2', '/v2/', '/v3/']) expect((await app.request(path)).headers.get('location')).toBe('/');
 });
 
+test('SPA routes use the fallback without swallowing reserved paths or missing assets', async () => {
+  const { app } = await setup({ modules: 'ui,webos' });
+  await Bun.write(join(dir, '200.html'), '<html>SPA shell</html>');
+  const uiPaths = [
+    '/tv/uuid%3Atest/remote',
+    '/tv/name%2Fpart/remote/message',
+    '/tv/test/music/server/folder%2Fchild',
+    '/tv/test/music/server/chapter.1',
+    '/settings/test',
+    '/tv/test/apps/'
+  ];
+  for (const path of uiPaths) {
+    const response = await app.request(path);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('<html>SPA shell</html>');
+    expect(response.headers.get('cache-control')).toBe('no-cache');
+  }
+  for (const path of ['/ws', '/missing.js', '/tv/test/remote/missing.js', '/unknown', '/tv/test/remote/%ZZ', '/api/nope']) {
+    expect((await app.request(path)).status).toBe(404);
+  }
+  expect((await app.request('/screen')).status).toBe(400);
+  expect((await app.request('/proxy')).status).toBe(400);
+  expect((await app.request('/api/nope')).headers.get('content-type')).toContain('application/json');
+  await rm(join(dir, '200.html'));
+});
+
 test('צילום מסך בלי סוג קובץ מוצג, ותוכן אחר נחסם', async () => {
   // Bun.serve מוסיף סוג קובץ לבד, ולכן התשובה נכתבת ישירות.
   const bodies: Record<string, Uint8Array> = { '/a.jpg': new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), '/b': new TextEncoder().encode('<html>') };

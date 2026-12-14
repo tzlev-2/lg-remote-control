@@ -5,6 +5,10 @@ export const t = {
   pickTv: 'בחירת מסך',
   pickTvFirst: 'איזה מסך להפעיל?',
   listFailed: 'רשימת המסכים לא נטענה.',
+  listLoading: 'טוען את רשימת המסכים',
+  tvNotFound: 'המסך שבכתובת לא נמצא.',
+  tvList: 'לרשימת המסכים',
+  viewUnavailable: 'התצוגה הזו אינה זמינה במסך שנבחר.',
   retry: 'ניסיון חוזר',
 
   status: {

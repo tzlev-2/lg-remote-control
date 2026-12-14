@@ -1,9 +1,12 @@
 <script lang="ts">
   import { remote } from '$lib/remote.svelte';
+  import type { Tv } from '$lib/tv-list';
   import { t } from '$lib/texts';
   import Icon from './Icon.svelte';
 
-  let { onsettings }: { onsettings: () => void } = $props();
+  let {
+    selectedId, onpick, onsettings
+  }: { selectedId?: string; onpick: (tv: Tv) => void; onsettings: () => void } = $props();
 
   /** מעל ארבעה מסכים השורה נגללת, והמסך שנבחר נשאר גלוי. */
   const many = $derived(remote.tvs.length > 4);
@@ -18,7 +21,7 @@
 <div class="bar">
   <nav aria-label={t.pickTv} class:many>
     {#each remote.tvs as tv (tv.id)}
-      <button type="button" aria-pressed={remote.selected?.id === tv.id} {@attach reveal(remote.selected?.id === tv.id)} onclick={() => remote.select(tv)}>
+      <button type="button" aria-pressed={selectedId === tv.id} {@attach reveal(selectedId === tv.id)} onclick={() => onpick(tv)}>
         {tv.name}
       </button>
     {/each}

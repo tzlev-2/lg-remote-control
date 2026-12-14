@@ -31,8 +31,9 @@ function rejectUpgrade(socket: Socket, status: number, reason: string) {
 
 export function createWebSocketAdapter() {
   const upgradeWebSocket = defineWebSocketHelper((c, events) => {
-    const env: UpgradeEnv | undefined = c.env;
-    if (!env?.upgrade) return;
+    // Check the untyped adapter environment before converting it to the scriptc ABI.
+    if (!c.env || !('upgrade' in c.env)) return;
+    const env: UpgradeEnv = c.env;
     env.upgrade(events);
     return new Response(null, { status: 204 });
   });

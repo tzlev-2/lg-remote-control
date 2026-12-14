@@ -1,5 +1,6 @@
-/** שרת בדיקות: מגיש את ה-build תחת /v2 ומדמה את proxy-server ואת המסך. הרצה: bun e2e/mock-server.ts */
+/** שרת בדיקות: מגיש את ה-build בשורש ומדמה את proxy-server ואת המסך. הרצה: bun e2e/mock-server.ts */
 import { join } from 'node:path';
+import { fallbackDocument, isUiNavigation } from 'app/contract';
 
 const build = join(import.meta.dir, '..', 'build');
 const initialApps = [
@@ -24,11 +25,12 @@ const sockets = new Set<Bun.ServerWebSocket<{ target: string }>>();
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><rect width="960" height="540" fill="#24566b"/><circle cx="700" cy="150" r="70" fill="#f2c14e"/><path d="M0 420l260-190 210 150 170-110 320 220v50H0z" fill="#12313d"/></svg>`;
 interface Item { name: string; label?: string; ip: string; 'mac-address'?: string; wol_broadcast?: string; 'client-key'?: string }
 const initial: Item[] = [
-  { name: 'Turciz-Basement', label: 'טורקיז מרתף', ip: '10.0.0.41', 'mac-address': 'AA:BB:CC:00:00:41', 'client-key': 'k41' },
-  { name: 'Turciz-Living-Room', label: 'טורקיז סלון', ip: '10.0.0.42', 'mac-address': 'AA:BB:CC:00:00:42', wol_broadcast: '10.0.0.255', 'client-key': 'k42' },
-  { name: 'Galim-Living-Room', label: 'גלים סלון', ip: '10.0.0.43', 'mac-address': 'AA:BB:CC:00:00:43', 'client-key': 'k43' }
+  { name: 'example-basement', label: 'מסך לדוגמה', ip: '192.0.2.41', 'mac-address': 'AA:BB:CC:00:00:41', 'client-key': 'k41' },
+  { name: 'example-living-room', label: 'מסך משפחתי', ip: '192.0.2.42', 'mac-address': 'AA:BB:CC:00:00:42', wol_broadcast: '192.0.2.255', 'client-key': 'k42' },
+  { name: 'example-bedroom', label: 'מסך חדר שינה', ip: '192.0.2.43', 'mac-address': 'AA:BB:CC:00:00:43', 'client-key': 'k43' }
 ];
 let list = [...initial];
+let fixture = 0;
 
 Bun.serve<{ target: string }, never>({
   port: Number(process.env.PORT ?? 4180),
@@ -43,6 +45,7 @@ Bun.serve<{ target: string }, never>({
         if (body.dropButtons) for (const socket of sockets) if (socket.data.target.includes('pointer')) socket.close();
         delete body.dropButtons;
         if (body.reset) {
+          fixture++;
           list = [...initial];
           Object.assign(tv, appDefaults, pagesDefaults, screenDefaults);
         }
@@ -88,10 +91,10 @@ Bun.serve<{ target: string }, never>({
     }
     if (url.pathname === '/api/tvs') {
       const tvs = list.map(({ 'client-key': _, ...item }) => ({ id: item.name, ...item }));
-      const fresh = { name: 'LG Bedroom', ip: '10.0.0.44' } as Item;
+      const fresh = { name: 'LG Bedroom', ip: '192.0.2.44' } as Item;
       if (tv.paired) tvs.push({ id: fresh.name, ...fresh, 'mac-address': 'AA:BB:CC:00:00:44' });
       const found = tv.found && !tv.paired ? [{ id: 'uuid:lg', ...fresh }] : [];
-      return Response.json({ music: tv.music, remote: true, found, tvs: [...tvs, { id: 'uuid:kodi', name: 'Kodi', ip: '10.0.0.50', dlnaOnly: true }] });
+      return Response.json({ music: tv.music, remote: true, found, tvs: [...tvs, { id: 'uuid:kodi', name: 'Kodi', ip: '192.0.2.50', dlnaOnly: true }] });
     }
     if (url.pathname === '/api/pages') {
       return tv.pagesFailed ? Response.json({ error: 'invalid file' }, { status: 500 }) : Response.json(tv.pages);
@@ -111,7 +114,7 @@ Bun.serve<{ target: string }, never>({
       if (url.searchParams.get('folder') === '0') return Response.json([{ id: 'f', title: 'שירי שבת', kind: 'folder', playable: false }]);
       return Response.json(songs.map((title, i) => ({ id: `s${i}`, title, kind: 'video', duration: 200, playable: true })));
     }
-    if (url.pathname.endsWith('/events')) {
+    if (url.pathname.startsWith('/api/players/') && url.pathname.endsWith('/events')) {
       let timer: ReturnType<typeof setInterval>;
       const stream = new ReadableStream({
         start(controller) {
@@ -157,9 +160,19 @@ Bun.serve<{ target: string }, never>({
       }
       return Response.json({ ok: true });
     }
-    if (url.pathname.startsWith('/v2/')) {
-      const file = Bun.file(join(build, url.pathname.slice(4) || 'index.html'));
-      if (await file.exists()) return new Response(file);
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+      return Response.json({ error: 'not found' }, { status: 404 });
+    }
+    if (/^\/v[23](?:\/|$)/.test(url.pathname)) return Response.redirect(new URL('/', url), 302);
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      const path = url.pathname.slice(1) || 'index.html';
+      if (path.split('/').every((part) => part !== '.' && part !== '..' && !part.includes('\\'))) {
+        const file = Bun.file(join(build, path));
+        if (await file.exists()) return new Response(file);
+      }
+      if (isUiNavigation(url.pathname)) {
+        return new Response(Bun.file(join(build, fallbackDocument)), { headers: { 'cache-control': 'no-cache', 'x-mock-navigation': url.pathname } });
+      }
     }
     return new Response('not found', { status: 404 });
   },
@@ -190,7 +203,7 @@ Bun.serve<{ target: string }, never>({
         tv.log.push(`register ${message.payload['client-key'] ?? list.find((item) => ws.data.target.includes(item.ip))?.['client-key']}`);
         if (tv.reject) return reply({ type: 'error', error: '403 rejected' });
         const registered = () => {
-          if (ws.data.target.includes('10.0.0.44')) tv.paired = true;
+          if (ws.data.target.includes('192.0.2.44')) tv.paired = true;
           reply({ type: 'registered', payload: { 'client-key': 'stored' } });
         };
         if (!tv.prompt) return registered();
@@ -213,11 +226,14 @@ Bun.serve<{ target: string }, never>({
         const send = () => {
           if (ws.readyState === WebSocket.OPEN) reply({ type: 'response', payload });
         };
-        if (tv.appsDelay) setTimeout(() => {
-          send();
-          tv.log.push('listApps settled');
-        }, tv.appsDelay);
-        else send();
+        if (tv.appsDelay) {
+          const startedIn = fixture;
+          setTimeout(() => {
+            if (fixture !== startedIn) return;
+            send();
+            tv.log.push('listApps settled');
+          }, tv.appsDelay);
+        } else send();
         return;
       }
       if (uri === 'com.webos.applicationManager/getForegroundAppInfo') {
