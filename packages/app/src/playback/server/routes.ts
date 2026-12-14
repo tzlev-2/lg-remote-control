@@ -1,43 +1,16 @@
 import { Hono } from 'hono';
-import { streamSSE } from 'hono/streaming';
 import { DlnaError } from 'dlna.js';
 import { decideLoad, parseAction } from '../core/actions.ts';
 import type { Players } from '../io/players.ts';
 import { readJson } from '../../http/index.ts';
+import { eventStream } from '../../http/events.ts';
 
 export function playerRoutes(players: Players) {
   return new Hono()
     .get('/api/players/:id/events', (c) => {
       const session = players.session(c.req.param('id'));
       if (!session) return c.json({ error: 'המסך לא נמצא.' }, 404);
-      c.header('X-Accel-Buffering', 'no');
-      return streamSSE(c, async (stream) => {
-        let wake = () => {};
-        let dirty = true;
-        const off = session.subscribe(() => {
-          dirty = true;
-          wake();
-        });
-        stream.onAbort(() => {
-          off();
-          wake();
-        });
-        while (!stream.aborted) {
-          // שורה ריקה מדי פעם, כדי שהחיבור לא ייסגר בדרך.
-          if (dirty) {
-            dirty = false;
-            await stream.writeSSE({ data: JSON.stringify(session.view()) });
-          } else await stream.write(': \n\n');
-          if (dirty) continue;
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          await new Promise<void>((resolve) => {
-            wake = resolve;
-            timer = setTimeout(resolve, 20_000);
-          });
-          clearTimeout(timer);
-        }
-        off();
-      });
+      return eventStream([session.view()], (send) => session.subscribe(() => send(session.view())), { latest: true });
     })
     .post('/api/players/:id', async (c) => {
       const session = players.session(c.req.param('id'));
