@@ -4,10 +4,9 @@
   import type { Tv } from '$lib/tv-list';
   import { t } from '$lib/texts';
   import Icon from './Icon.svelte';
-  import PowerOffSheet from './PowerOffSheet.svelte';
   import Sheet from './Sheet.svelte';
 
-  let { target, selected, connection, showList, onpick, onsettings, ondisconnect }: {
+  let { target, selected, connection, showList, onpick, onsettings, ondisconnect, onpower }: {
     target?: Tv;
     selected?: Tv;
     connection: number | null;
@@ -15,11 +14,11 @@
     onpick: (tv: Tv) => void;
     onsettings: () => void;
     ondisconnect: () => void;
+    onpower: (trigger?: HTMLButtonElement) => void;
   } = $props();
 
   let trigger = $state<HTMLButtonElement>();
   let pickerOpen = $state(false);
-  let powerConnection = $state<number | null>(null);
 
   const phase = $derived(selected ? remote.phase : 'idle');
   const pending = $derived(phase === 'checking' || phase === 'connecting' || phase === 'waking' || phase === 'prompt');
@@ -48,17 +47,8 @@
 
   function openPowerOff() {
     pickerOpen = false;
-    powerConnection = connection;
+    onpower(trigger);
   }
-
-  function closePowerOff() {
-    powerConnection = null;
-    void restoreFocus();
-  }
-
-  $effect(() => {
-    if (powerConnection !== null && powerConnection !== connection) closePowerOff();
-  });
 </script>
 
 {#snippet devices(title: string, current?: string)}
@@ -114,8 +104,6 @@
       </div>
     {/if}
   </Sheet>
-{:else if connection !== null && powerConnection === connection}
-  <PowerOffSheet name={selected?.name} onclose={closePowerOff} />
 {/if}
 
 <style>

@@ -115,7 +115,8 @@
     {/if}
   </figure>
   <div class="bar">
-    <button type="button" class="key" aria-pressed={pointing} onclick={() => (pointing = !pointing)}>{t.pointer}</button>
+    <button type="button" class="key" aria-pressed={!pointing} onclick={() => (pointing = false)}>{t.viewing}</button>
+    <button type="button" class="key" aria-pressed={pointing} onclick={() => (pointing = true)}>{t.pointer}</button>
     {#if pointing}
       <p>{t.pointerHint}</p>
     {/if}
