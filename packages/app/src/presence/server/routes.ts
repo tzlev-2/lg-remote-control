@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { Power } from '../../contract/index.ts';
-import { eventStream } from '../../http/events.ts';
+import { eventStream } from '../../http/index.ts';
 
 type Event = Power & { id: string };
 type Subscribe = (listener: (event: Event) => void) => () => void;

@@ -2,8 +2,7 @@ import { Hono } from 'hono';
 import { DlnaError } from 'dlna.js';
 import { decideLoad, parseAction } from '../core/actions.ts';
 import type { Players } from '../io/players.ts';
-import { readJson } from '../../http/index.ts';
-import { eventStream } from '../../http/events.ts';
+import { eventStream, readJson } from '../../http/index.ts';
 
 export function playerRoutes(players: Players) {
   return new Hono()

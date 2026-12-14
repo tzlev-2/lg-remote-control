@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { eventStream } from '../src/http/events.ts';
+import { eventStream } from '../src/http/index.ts';
 
 test('a slow player stream sends the newest pending snapshot and unsubscribes on cancel', async () => {
   let update: ((value: number) => void) | undefined;
