@@ -7,7 +7,7 @@ import { docsApi } from './api/core/api-doc.ts';
 import { buildDocument } from './api/core/document.ts';
 import { apiDocs } from './api/server/routes.ts';
 import { readConfig as parseConfig, type Config } from './config.ts';
-import type { ApiSection } from './contract/index.ts';
+import { fallbackDocument, isUiNavigation, type ApiSection } from './contract/index.ts';
 import { imagesApi } from './images/core/api-doc.ts';
 import { images } from './images/server/routes.ts';
 import { findDevice } from './media/index.ts';
@@ -103,6 +103,10 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
 
   app.route('/', listTvs(tvs, others, !!watcher, !!relay));
   app.route('/', settings(tvs, neighbor));
+  app.use('/ws', async (c, next) => {
+    if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') return c.notFound();
+    await next();
+  });
   if (relay) app.route('/', remoteRoutes(relay, runtime.upgradeWebSocket));
   if (sessions) app.route('/', sessionRoutes(sessions));
   if (power) app.route('/', wol(power, isPrivateIp));
@@ -132,12 +136,21 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
     // כתובות הממשק בשרת הישן, למי ששמר קישור.
     for (const old of ['/v2', '/v2/*', '/v3', '/v3/*']) app.get(old, (c) => c.redirect('/'));
     app.get('*', async (c) => {
-      let path: string;
+      const requestPath = c.req.path;
+      let decodedPath: string;
       try {
-        path = normalize(join(config.uiDir, decodeURIComponent(c.req.path)));
+        decodedPath = decodeURIComponent(requestPath);
       } catch {
         return c.notFound();
       }
+      // Match the route before using its decoded path as a file name. An ID can contain an encoded slash.
+      if (requestPath !== '/' && isUiNavigation(requestPath)) {
+        const response = await runtime.readStaticFile(join(config.uiDir, fallbackDocument));
+        if (!response) return c.notFound();
+        response.headers.set('cache-control', 'no-cache');
+        return response;
+      }
+      const path = normalize(join(config.uiDir, decodedPath));
       if (path !== config.uiDir && !path.startsWith(config.uiDir + sep)) return c.notFound();
       const response = await runtime.readStaticFile(/[/\\]$/.test(path) || path === config.uiDir ? join(path, 'index.html') : path);
       if (!response) return c.notFound();

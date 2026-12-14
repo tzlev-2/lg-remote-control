@@ -4,7 +4,7 @@ export default defineConfig({
   testDir: 'e2e',
   workers: 1,
   use: {
-    baseURL: 'http://localhost:4180/v2/',
+    baseURL: 'http://localhost:4180/',
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     launchOptions: { executablePath: process.env.CHROMIUM_PATH }

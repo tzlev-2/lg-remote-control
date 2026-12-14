@@ -1,17 +1,21 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { resolve } from '$app/paths';
+  import { page } from '$app/state';
   import { install } from '$lib/install.svelte';
   import { isValidIp, isValidMac, normalizeMac } from '$lib/network';
   import { remote } from '$lib/remote.svelte';
   import { t } from '$lib/texts';
   import { addTv, moveTv, type Tv } from '$lib/tv-list';
+  import { closeChild, goHome, goToTv, homePath, openChild, openTvList, settingsPath } from '$lib/ui-navigation';
+  import { decodeTvId } from '$lib/ui-paths';
   import EditTvSheet from './EditTvSheet.svelte';
   import Icon from './Icon.svelte';
 
-  let { onclose }: { onclose: () => void } = $props();
+  let { editId }: { editId?: string } = $props();
 
   const listed = $derived(remote.tvs.filter((tv) => !tv.dlnaOnly));
-  let editing = $state<Tv | null>(null);
+  const editing = $derived(listed.find((tv) => tv.id === decodeTvId(editId)));
   let ip = $state('');
   let mac = $state('');
   let name = $state('');
@@ -20,12 +24,25 @@
 
   onMount(() => {
     scrollTo(0, 0);
-    void remote.refreshList().catch(() => {});
+    if (remote.listReady) void remote.refreshList().catch(() => {});
   });
 
+  function closeSettings() {
+    const parent = page.state.returnTo;
+    if (parent) {
+      if (parent === homePath || remote.selected) history.back();
+      else void openTvList(true);
+    } else {
+      void goHome();
+    }
+  }
+
   function choose(tv: Tv) {
-    remote.select(tv);
-    onclose();
+    void goToTv(tv.id, 'remote', true);
+  }
+
+  function closeEditor() {
+    closeChild(settingsPath());
   }
 
   async function move(tv: Tv, to: number) {
@@ -47,11 +64,12 @@
     error = !isValidIp(address) ? t.manualIpBad : macText && !isValidMac(macText) ? t.manualMacBad : '';
     if (error || busy) return;
     busy = true;
+    const path = page.url.pathname;
     try {
       const id = await addTv({ ip: address, mac: macText || undefined, name: name.trim() || undefined });
       await remote.refreshList();
       const tv = remote.tvs.find((item) => item.id === id);
-      if (tv) choose(tv);
+      if (tv && page.url.pathname === path) choose(tv);
     } catch (problem) {
       error = problem instanceof Error && /[א-ת]/.test(problem.message) ? problem.message : t.saveFailed;
     }
@@ -61,9 +79,19 @@
 
 <main>
   <header>
-    <button type="button" class="back" aria-label={t.backToRemote} title={t.backToRemote} onclick={onclose}><Icon name="right" /></button>
+    <button type="button" class="back" aria-label={t.backToRemote} title={t.backToRemote} onclick={closeSettings}><Icon name="right" /></button>
     <h1>{t.settings}</h1>
   </header>
+
+  {#if !remote.listReady}
+    <p role="status">{remote.listFailed ? t.listFailed : t.listLoading}</p>
+    {#if remote.listFailed}
+      <button type="button" class="key" onclick={() => remote.loadList()}>{t.retry}</button>
+    {/if}
+  {:else if editId && !editing}
+    <p role="status">{t.tvNotFound}</p>
+    <a class="key" href={resolve('/settings/[[tv]]', {})}>{t.tvList}</a>
+  {/if}
 
   <section aria-labelledby="my-tvs">
     <h2 id="my-tvs">{t.myTvs}</h2>
@@ -71,13 +99,13 @@
       <ul>
         {#each listed as tv, index (tv.id)}
           <li>
-            <button type="button" class="row" aria-label="{t.editTv}: {tv.name}" onclick={() => (editing = tv)}>
+            <button type="button" class="row" aria-label="{t.editTv}: {tv.name}" onclick={() => void openChild(settingsPath(tv.id))}>
               <bdi>{tv.name}</bdi>
               <small><bdi dir="ltr">{tv.ip}</bdi></small>
             </button>
             <button type="button" class="tool" aria-label="{t.moveUp}: {tv.name}" title={t.moveUp} disabled={busy || index === 0} onclick={() => move(tv, index - 1)}><Icon name="up" size={20} /></button>
             <button type="button" class="tool" aria-label="{t.moveDown}: {tv.name}" title={t.moveDown} disabled={busy || index === listed.length - 1} onclick={() => move(tv, index + 1)}><Icon name="down" size={20} /></button>
-            <button type="button" class="tool" aria-hidden="true" tabindex="-1" onclick={() => (editing = tv)}><Icon name="edit" size={20} /></button>
+            <button type="button" class="tool" aria-hidden="true" tabindex="-1" onclick={() => void openChild(settingsPath(tv.id))}><Icon name="edit" size={20} /></button>
           </li>
         {/each}
       </ul>
@@ -129,7 +157,9 @@
 </main>
 
 {#if editing}
-  <EditTvSheet tv={editing} onclose={() => (editing = null)} />
+  {#key editing.id}
+    <EditTvSheet tv={editing} onclose={closeEditor} />
+  {/key}
 {/if}
 
 <style>

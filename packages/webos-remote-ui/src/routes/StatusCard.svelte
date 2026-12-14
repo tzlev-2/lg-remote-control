@@ -1,7 +1,11 @@
 <script lang="ts">
   import { remote } from '$lib/remote.svelte';
   import { t } from '$lib/texts';
+  import { resolve } from '$app/paths';
+  import { openTvList } from '$lib/ui-navigation';
   import Icon from './Icon.svelte';
+
+  let { message, showList = false }: { message?: string; showList?: boolean } = $props();
 
   const busy = $derived(['checking', 'connecting', 'waking'].includes(remote.phase));
   const stopped = $derived(remote.phase === 'off' || remote.phase === 'error');
@@ -13,7 +17,14 @@
 </script>
 
 <section class="card" aria-live="polite">
-  {#if remote.phase === 'idle'}
+  {#if message}
+    <h2>{message}</h2>
+    {#if showList}<a class="key" href={resolve('/')} onclick={(event) => {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      void openTvList();
+    }}>{t.tvList}</a>{/if}
+  {:else if remote.phase === 'idle'}
     {#if remote.listFailed}
       <h2>{t.listFailed}</h2>
       <button type="button" class="key primary" onclick={() => remote.loadList()}>{t.retry}</button>

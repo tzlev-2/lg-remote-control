@@ -3,7 +3,8 @@
 declare global {
   namespace App {
     interface PageState {
-      settings?: boolean;
+      returnTo?: string;
+      chooseTv?: boolean;
     }
   }
 }

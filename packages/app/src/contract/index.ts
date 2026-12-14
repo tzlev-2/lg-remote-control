@@ -28,3 +28,4 @@ export interface PlayerView {
 export * from './openapi.ts';
 export * from './pages.ts';
 export * from './screen.ts';
+export * from './ui-navigation.ts';

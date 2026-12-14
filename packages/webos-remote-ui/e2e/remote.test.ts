@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const mock = (page: Page, data: object) => page.request.post('/mock', { data });
 const log = async (page: Page) => (await (await page.request.get('/mock')).json()).log as string[];
-const living = (page: Page) => page.getByRole('button', { name: 'טורקיז סלון' });
+const living = (page: Page) => page.getByRole('button', { name: 'מסך משפחתי' });
 const openSettings = (page: Page) => page.getByRole('button', { name: 'הגדרות' }).click();
 const picker = (page: Page) => page.getByRole('navigation', { name: 'בחירת מסך' }).getByRole('button');
 const connected = (page: Page) => expect(page.getByText('מחובר', { exact: true })).toBeVisible();
@@ -78,7 +78,7 @@ test('ניתוק לפני תשובת הכיבוי משאיר את השלט במ�
   expect(await log(page)).toEqual(['system/turnOff']);
 });
 
-for (const [name, target] of [['טורקיז סלון', '10.0.0.255'], ['גלים סלון', 'default']] as const) {
+for (const [name, target] of [['מסך משפחתי', '192.0.2.255'], ['מסך חדר שינה', 'default']] as const) {
   test(`הדלקת ${name} נשלחת אל ${target}`, async ({ page }) => {
     await mock(page, { on: false });
     await page.getByRole('button', { name }).click();
@@ -217,7 +217,7 @@ test('התנתקות משאירה את המסך דולק, ורענון לא מת
 test('מעבר בין מסכים מתנתק מהקודם', async ({ page }) => {
   await living(page).click();
   await connected(page);
-  await page.getByRole('button', { name: 'גלים סלון' }).click();
+  await page.getByRole('button', { name: 'מסך חדר שינה' }).click();
   await expect.poll(() => log(page)).toContain('register k43');
   await connected(page);
 });
@@ -286,7 +286,7 @@ test('מסך אפליקציות מאפשר לנסות שוב ומתאפס במע
   await expect.poll(() => log(page)).toContain('com.webos.applicationManager/listApps');
 
   await mock(page, { appsDelay: 0, apps: [{ id: 'example.games', title: 'Games' }], foregroundAppId: 'example.games' });
-  await page.getByRole('button', { name: 'גלים סלון' }).click();
+  await page.getByRole('button', { name: 'מסך חדר שינה' }).click();
   await expect(apps.getByRole('button', { name: 'Games' })).toHaveAttribute('aria-current', 'true');
   await expect(apps.getByRole('button')).toHaveCount(1);
 
@@ -482,7 +482,7 @@ test('שיר במסך כבוי: נדלק, מתנגן, והחצים עובדים 
   await page.getByRole('button', { name: /^שלום עליכם/ }).click();
   await expect(bar(page)).toContainText('מדליק את המסך');
   await expect(bar(page)).toContainText('שלום עליכם');
-  expect(await log(page)).toContain('Turciz-Living-Room play s1');
+  expect(await log(page)).toContain('example-living-room play s1');
   await page.getByRole('button', { name: 'שלט', exact: true }).click();
   await connected(page);
   await mock(page, { log: [] });
@@ -576,25 +576,25 @@ test('הגדרות: שינוי שם, סדר והסרה', async ({ page }) => {
   await living(page).click();
   await connected(page);
   await openSettings(page);
-  await page.getByRole('button', { name: 'עריכה: גלים סלון' }).click();
+  await page.getByRole('button', { name: 'עריכה: מסך חדר שינה' }).click();
   await page.getByLabel('שם המסך').fill('חדר משחקים');
   await page.getByRole('button', { name: 'שמירה' }).click();
   await page.getByRole('button', { name: 'הזזה למעלה: חדר משחקים' }).click();
   await page.goBack();
-  await expect(picker(page)).toHaveText(['טורקיז מרתף', 'חדר משחקים', 'טורקיז סלון', 'Kodi']);
+  await expect(picker(page)).toHaveText(['מסך לדוגמה', 'חדר משחקים', 'מסך משפחתי', 'Kodi']);
   await connected(page);
 
   await openSettings(page);
-  await page.getByRole('button', { name: 'עריכה: טורקיז סלון' }).click();
+  await page.getByRole('button', { name: 'עריכה: מסך משפחתי' }).click();
   await page.getByRole('button', { name: 'הסרת המסך' }).click();
-  await expect(page.getByRole('heading', { name: 'להסיר את טורקיז סלון?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'להסיר את מסך משפחתי?' })).toBeVisible();
   await page.getByRole('button', { name: 'ביטול' }).click();
-  await page.getByRole('button', { name: 'עריכה: טורקיז סלון' }).click();
+  await page.getByRole('button', { name: 'עריכה: מסך משפחתי' }).click();
   await page.getByRole('button', { name: 'הסרת המסך' }).click();
   await page.getByRole('button', { name: 'הסרת המסך' }).click();
-  await expect(page.getByRole('button', { name: 'עריכה: טורקיז סלון' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'עריכה: מסך משפחתי' })).toHaveCount(0);
   await page.getByRole('button', { name: 'חזרה לשלט' }).click();
-  await expect(picker(page)).toHaveText(['טורקיז מרתף', 'חדר משחקים', 'Kodi']);
+  await expect(picker(page)).toHaveText(['מסך לדוגמה', 'חדר משחקים', 'Kodi']);
   await expect(page.getByText('איזה מסך להפעיל?')).toBeVisible();
 });
 
@@ -605,10 +605,10 @@ test('הגדרות: הוספה ידנית', async ({ page }) => {
   await page.getByLabel('כתובת IP').fill('10.0.0');
   await add.click();
   await expect(page.getByRole('alert')).toContainText('כתובת IP לא תקינה');
-  await page.getByLabel('כתובת IP').fill('10.0.0.42');
+  await page.getByLabel('כתובת IP').fill('192.0.2.42');
   await add.click();
   await expect(page.getByRole('alert')).toHaveText('המסך כבר ברשימה.');
-  await page.getByLabel('כתובת IP').fill('10.0.0.60');
+  await page.getByLabel('כתובת IP').fill('192.0.2.60');
   await page.getByLabel('שם (לא חובה)').fill('מרפסת');
   await add.click();
   await connected(page);
@@ -617,7 +617,7 @@ test('הגדרות: הוספה ידנית', async ({ page }) => {
 
 test('הרבה מסכים: השורה נגללת, והדף לא', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
-  for (let i = 1; i <= 4; i++) await page.request.post('/api/tvs', { data: { ip: `10.0.1.${i}`, name: `חדר ${i}` } });
+  for (let i = 1; i <= 4; i++) await page.request.post('/api/tvs', { data: { ip: `198.51.100.${i}`, name: `חדר ${i}` } });
   await page.reload();
   await picker(page).last().click();
   await expect(picker(page).last()).toBeInViewport();
@@ -634,4 +634,221 @@ test('הגדרות: התקנת האפליקציה', async ({ page }) => {
   await page.getByRole('button', { name: 'התקנת האפליקציה' }).click();
   await expect(page.getByText('השלט מותקן כאפליקציה.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'התקנת האפליקציה' })).toHaveCount(0);
+});
+
+const remoteUrl = '/tv/example-living-room/remote';
+const registrations = async (page: Page) => (await log(page)).filter((line) => line.startsWith('register '));
+// These messages establish the WebSocket and its pointer channel without interacting with the TV.
+const tvCommands = async (page: Page) => (await log(page)).filter((line) =>
+  !line.startsWith('register ') && line !== 'com.webos.service.networkinput/getPointerInputSocket'
+);
+
+test('כתובת השורש משחזרת את המסך האחרון וכתובת ישירה בוחרת את היעד שלה', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('webos-remote-ui:last-tv', JSON.stringify({ id: 'example-living-room' })));
+  await page.goto('/tv/example-bedroom/remote');
+  await connected(page);
+  await expect(page.getByRole('button', { name: 'מסך חדר שינה', pressed: true })).toBeVisible();
+  expect(await registrations(page)).toEqual(['register k43']);
+  expect(await tvCommands(page)).toEqual([]);
+
+  await page.goto('/');
+  await expect(page).toHaveURL('/tv/example-bedroom/remote');
+  await connected(page);
+  await page.getByRole('button', { name: 'התנתקות' }).click();
+  await expect(page).toHaveURL('/');
+  await page.reload();
+  await expect(page.getByText('איזה מסך להפעיל?')).toBeVisible();
+
+  await living(page).click();
+  await expect(page).toHaveURL(remoteUrl);
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByText('איזה מסך להפעיל?')).toBeVisible();
+});
+
+for (const { path, button, visible } of [
+  { path: 'apps', button: 'אפליקציות', visible: (page: Page) => page.getByRole('button', { name: 'Video' }) },
+  { path: 'music', button: 'שירים', visible: (page: Page) => page.getByText('שירי שבת') },
+  { path: 'queue', button: 'תור', visible: (page: Page) => page.getByRole('button', { name: 'תור', pressed: true }) }
+]) {
+  test(`לשונית ${path} תומכת בכניסה ישירה, רענון וחזרה`, async ({ page }) => {
+    const url = `/tv/example-living-room/${path}`;
+    expect((await page.goto(url))?.status()).toBe(200);
+    await expect(visible(page)).toBeVisible();
+    await expect.poll(() => registrations(page)).toEqual(['register k42']);
+    await page.reload();
+    await expect(visible(page)).toBeVisible();
+    await expect.poll(() => registrations(page)).toEqual(['register k42', 'register k42']);
+
+    await page.getByRole('button', { name: 'שלט', exact: true }).click();
+    await expect(page).toHaveURL(remoteUrl);
+    await page.getByRole('button', { name: button, exact: true }).click();
+    await expect(page).toHaveURL(url);
+    await page.goBack();
+    await expect(page).toHaveURL(remoteUrl);
+    await connected(page);
+    expect(await registrations(page)).toEqual(['register k42', 'register k42']);
+  });
+}
+
+for (const { path, button, visible } of [
+  { path: 'screen', button: 'צפייה במסך', visible: (page: Page) => page.getByRole('img', { name: 'מה שמוצג עכשיו על המסך' }) },
+  { path: 'keyboard', button: 'מקלדת', visible: (page: Page) => page.getByRole('dialog', { name: 'מקלדת' }) },
+  { path: 'message', button: 'הודעה', visible: messageSheet },
+  { path: 'page', button: 'פתיחת דף במסך', visible: pageSheet }
+]) {
+  test(`פעילות ${path} משתחזרת מהכתובת וחזרה סוגרת אותה`, async ({ page }) => {
+    const url = `${remoteUrl}/${path}`;
+    expect((await page.goto(url))?.status()).toBe(200);
+    await expect(visible(page)).toBeVisible();
+    await page.reload();
+    await expect(visible(page)).toBeVisible();
+    if (path === 'message') {
+      expect(await registrations(page)).toEqual(['register k42', 'register k42']);
+      expect(await tvCommands(page)).toEqual([]);
+    }
+
+    if (path === 'screen') {
+      await page.getByRole('button', { name: 'מקלדת', exact: true }).click();
+      await expect(page).toHaveURL(`${remoteUrl}/keyboard`);
+      await expect(page.getByRole('dialog', { name: 'מקלדת' })).toBeVisible();
+      await expect(page.getByAltText('מה שמוצג עכשיו על המסך')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page).toHaveURL(url);
+      await page.getByRole('button', { name: button }).click();
+    } else await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(remoteUrl);
+    await expect(visible(page)).toHaveCount(0);
+    await page.getByRole('button', { name: button, exact: true }).click();
+    await expect(page).toHaveURL(url);
+    await expect(visible(page)).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(remoteUrl);
+    await expect(visible(page)).toHaveCount(0);
+    if (path === 'message') {
+      expect(await registrations(page)).toEqual(['register k42', 'register k42']);
+      expect(await tvCommands(page)).toEqual([]);
+    }
+  });
+}
+
+test('הגדרות ועריכה ישירה לפי מזהה המסך', async ({ page }) => {
+  expect((await page.goto('/settings'))?.status()).toBe(200);
+  await expect(page.getByRole('heading', { name: 'הגדרות' })).toBeVisible();
+  await page.reload();
+  const edit = page.getByRole('button', { name: 'עריכה: מסך משפחתי' });
+  const sheet = page.getByRole('dialog', { name: 'עריכה', exact: true });
+  const url = '/settings/example-living-room';
+  await edit.click();
+  await expect(page).toHaveURL(url);
+  await expect(sheet).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL('/settings');
+  await expect(sheet).toHaveCount(0);
+
+  expect((await page.goto(url))?.status()).toBe(200);
+  await expect(sheet.getByLabel('שם המסך')).toHaveValue('מסך משפחתי');
+  await page.reload();
+  await expect(sheet.getByLabel('שם המסך')).toHaveValue('מסך משפחתי');
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL('/settings');
+  expect(await log(page)).toEqual([]);
+});
+
+test('מזהים מקודדים משמשים בשלט ובהגדרות', async ({ page }) => {
+  const name = 'חדר / 50%';
+  expect((await page.request.post('/api/tvs', { data: { name, ip: '192.0.2.52' } })).ok()).toBe(true);
+  await page.goto(`/tv/${encodeURIComponent(name)}/remote`);
+  await connected(page);
+  await expect(page.getByRole('button', { name, pressed: true })).toBeVisible();
+  await page.goto(`/settings/${encodeURIComponent(name)}`);
+  await expect(page.getByLabel('שם המסך')).toHaveValue(name);
+});
+
+test('מזהה שמור שהוא נקודה נשאר חלק מהכתובת', async ({ page }) => {
+  expect((await page.request.post('/api/tvs', { data: { name: '.', ip: '192.0.2.52' } })).ok()).toBe(true);
+  await page.reload();
+  await page.getByRole('button', { name: '.', exact: true }).click();
+  await expect(page).toHaveURL('/tv/%20./remote');
+  await connected(page);
+  await page.reload();
+  await connected(page);
+  await expect(page.getByRole('button', { name: '.', exact: true, pressed: true })).toBeVisible();
+  await openSettings(page);
+  await page.getByRole('button', { name: 'עריכה: .', exact: true }).click();
+  await expect(page).toHaveURL('/settings/%20.');
+  await expect(page.getByLabel('שם המסך')).toHaveValue('.');
+});
+
+test('קישור מדיה עמוק נטען עבור יעד DLNA, ושומר את הכתובת ברענון', async ({ page }) => {
+  const musicUrl = '/tv/uuid%3Akodi/music';
+  const deep = `${musicUrl}/nas/f%2Fchild/%D7%AA%D7%99%D7%A7%D7%99%D7%99%D7%94`;
+  expect((await page.goto(deep))?.status()).toBe(200);
+  await expect(page.getByRole('button', { name: 'Kodi', pressed: true })).toBeVisible();
+  await expect(page.getByText('שירי שבת')).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(deep);
+  await expect(page.getByText('שירי שבת')).toBeVisible();
+  await page.getByRole('button', { name: 'תור', exact: true }).click();
+  await expect(page).toHaveURL('/tv/uuid%3Akodi/queue');
+  await page.goBack();
+  await expect(page).toHaveURL(deep);
+  expect(await log(page)).toEqual([]);
+});
+
+test('מזהה מסך חסר מציג דרך חזרה לבורר', async ({ page }) => {
+  await living(page).click();
+  await connected(page);
+  await page.goto('/tv/unknown/remote');
+  await expect(page.getByRole('heading', { name: 'המסך שבכתובת לא נמצא.' })).toBeVisible();
+  await page.getByRole('link', { name: 'לרשימת המסכים' }).click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByText('איזה מסך להפעיל?')).toBeVisible();
+  expect(await registrations(page)).toEqual(['register k42']);
+  expect(await tvCommands(page)).toEqual([]);
+});
+
+test('מכתובת עמוקה, המניפסט מפנה לשורש וה-worker שומר מסמך לניווט לא מקוון', async ({ page, context }) => {
+  const url = `${remoteUrl}/message`;
+  await page.goto(url);
+  await expect(messageSheet(page)).toBeVisible();
+  const manifestUrl = new URL((await page.locator('link[rel=manifest]').getAttribute('href'))!, page.url());
+  const manifest = await (await page.request.get(manifestUrl.href)).json();
+  expect(manifestUrl.pathname).toBe('/manifest.webmanifest');
+  expect(new URL(manifest.start_url, manifestUrl).pathname).toBe('/');
+  expect(new URL(manifest.scope, manifestUrl).pathname).toBe('/');
+  for (const icon of manifest.icons) expect((await page.request.get(new URL(icon.src, manifestUrl).href)).ok()).toBe(true);
+
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  const online = await page.reload();
+  expect(online?.fromServiceWorker()).toBe(true);
+  expect(online?.status()).toBe(200);
+  expect(await online?.headerValue('x-mock-navigation')).toBe(url);
+  await expect(messageSheet(page)).toBeVisible();
+
+  // Playwright's offline emulation targets the page. Fail the next navigation fetch in the worker too.
+  await context.serviceWorkers()[0].evaluate(() => {
+    const networkFetch = globalThis.fetch;
+    globalThis.fetch = (input, init) => {
+      if (input instanceof Request && input.mode === 'navigate') {
+        globalThis.fetch = networkFetch;
+        return Promise.reject(new TypeError('Network unavailable'));
+      }
+      return networkFetch.call(globalThis, input, init);
+    };
+  });
+
+  await context.setOffline(true);
+  try {
+    const offline = await page.reload();
+    expect(offline?.status()).toBe(200);
+    expect(await offline?.headerValue('x-mock-navigation')).toBeNull();
+    await expect(page.getByRole('heading', { name: 'רשימת המסכים לא נטענה.' })).toBeVisible();
+    await expect(page).toHaveURL(url);
+    expect(await page.evaluate(() => fetch('/api/tvs').then(() => false, () => true))).toBe(true);
+  } finally {
+    await context.setOffline(false);
+  }
+  await page.getByRole('button', { name: 'ניסיון חוזר' }).click();
+  await expect(messageSheet(page)).toBeVisible();
 });
