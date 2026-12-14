@@ -2,18 +2,18 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { Power } from '../../contract/index.ts';
 type Event = Power & { id: string };
-interface PresenceEvents {
-  all(): Event[];
-  subscribe(listener: (event: Event) => void): () => void;
-}
+type Subscribe = (listener: (event: Event) => void) => () => void;
 
-export function presenceRoutes(presence: PresenceEvents) {
+export function presenceRoutes(all: () => Event[], subscribe: Subscribe) {
   return new Hono().get('/api/tvs/events', c => {
     c.header('X-Accel-Buffering', 'no');
     return streamSSE(c, async stream => {
       let wake = () => {};
-      const queue = presence.all();
-      const off = presence.subscribe(event => { queue.push(event); wake(); });
+      const queue = all();
+      const off = subscribe((event) => {
+        queue.push(event);
+        wake();
+      });
       stream.onAbort(() => { off(); wake(); });
       try {
         while (!stream.aborted) {

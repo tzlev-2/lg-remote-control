@@ -170,8 +170,9 @@
   }
 
   .dot {
-    flex: 0 0 0.55rem;
-    aspect-ratio: 1;
+    flex: none;
+    inline-size: 0.55rem;
+    block-size: 0.55rem;
     border-radius: 50%;
     background: var(--soft);
   }
