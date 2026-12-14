@@ -92,6 +92,45 @@ test('a connection resolving after shutdown is closed', async () => {
   expect(closed).toBe(1);
 });
 
+test('confirms port loss even when the TV never closes its subscription', async () => {
+  const replies = [true, false, true, false, false];
+  let probes = 0;
+  let connections = 0;
+  let closed = 0;
+  const tracker = createPresence(
+    () => [{ name: 'test', ip: '192.0.2.1', 'client-key': 'key' }],
+    async () => replies[probes++] ?? false,
+    socket,
+    {
+      interval: 5,
+      connect: async () => {
+        connections++;
+        return {
+          closed: new Promise(() => {}),
+          close() { closed++; },
+          async subscribe() {
+            return { first: { state: 'Active Standby' }, unsubscribe() {} };
+          }
+        };
+      }
+    }
+  );
+  try {
+    const observed = await new Promise<{ states: string[]; probes: number }>((resolve) => {
+      const states: string[] = [];
+      tracker.subscribe(({ state }) => {
+        states.push(state);
+        if (state === 'off') resolve({ states, probes });
+      });
+    });
+    expect(observed).toEqual({ states: ['standby', 'off'], probes: 5 });
+    expect(connections).toBe(1);
+    expect(closed).toBe(1);
+  } finally {
+    tracker.close();
+  }
+});
+
 test('power SSE sends snapshots and updates and unsubscribes when the body is cancelled', async () => {
   const initial = { id: 'test', state: 'on', paired: true, since: '2026-01-01T00:00:00.000Z' } satisfies Power & { id: string };
   let send: ((power: Power & { id: string }) => void) | undefined;
