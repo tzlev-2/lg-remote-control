@@ -30,6 +30,20 @@ function appIcon(icon: unknown, ip: string): string | null {
   }
 }
 
+function appTiles(apps: Payload[], ip: string, preferLargeIcon = false): TvApp[] {
+  const byId = new Map<string, TvApp>();
+  for (const app of apps) {
+    if (typeof app?.id !== 'string' || !app.id.trim() || byId.has(app.id)) continue;
+    const { id, title, icon, largeIcon } = app;
+    byId.set(id, {
+      id,
+      title: typeof title === 'string' && title.trim() ? title : id,
+      icon: (preferLargeIcon ? appIcon(largeIcon, ip) : null) ?? appIcon(icon, ip)
+    });
+  }
+  return [...byId.values()];
+}
+
 /** Cloudflare סוגר WebSocket שקט אחרי כ־100 שניות. */
 const KEEP_ALIVE = 30_000;
 
@@ -197,16 +211,16 @@ class RemoteState {
     const remote = this.#remote;
     const ip = this.selected?.ip;
     if (!remote || !ip) throw new Error('not connected');
+    const home = await remote.call('ssap://com.webos.applicationManager/listLaunchPoints').catch(() => null);
+    if (remote !== this.#remote) throw new Error('connection changed');
+    if (Array.isArray(home?.launchPoints)) {
+      const tiles = appTiles(home.launchPoints, ip, true);
+      if (tiles.length) return tiles;
+    }
+
     const apps = await remote.listApps();
     if (remote !== this.#remote) throw new Error('connection changed');
-
-    const byId = new Map<string, TvApp>();
-    for (const app of apps) {
-      if (typeof app?.id !== 'string' || !app.id.trim() || byId.has(app.id)) continue;
-      const { id, title, icon } = app;
-      byId.set(id, { id, title: typeof title === 'string' && title.trim() ? title : id, icon: appIcon(icon, ip) });
-    }
-    return [...byId.values()];
+    return appTiles(apps, ip);
   }
 
   launch(id: string, params?: Payload) {
