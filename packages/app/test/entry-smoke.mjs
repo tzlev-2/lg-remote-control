@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
 import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpsServer } from 'node:https';
@@ -10,8 +11,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import WebSocket, { WebSocketServer } from 'ws';
 
-const portable = process.argv[2] === '--portable';
-const [command, ...args] = process.argv.slice(portable ? 3 : 2);
+const flags = new Set();
+let commandIndex = 2;
+while (['--portable', '--dlna'].includes(process.argv[commandIndex])) {
+  flags.add(process.argv[commandIndex++]);
+}
+const portable = flags.has('--portable');
+const dlna = flags.has('--dlna');
+const [command, ...args] = process.argv.slice(commandIndex);
 assert(command, 'Pass the app command and its arguments to the smoke test.');
 const uiDir = portable ? join(dirname(resolve(command)), 'ui') : fileURLToPath(new URL('../../webos-remote-ui/build/', import.meta.url));
 const asset = (await readdir(uiDir, { recursive: true }))
@@ -29,6 +36,28 @@ async function listen(server, port = 0, host = '127.0.0.1') {
 async function close(server) {
   if (!server?.listening) return;
   await new Promise((resolve) => server.close(resolve));
+}
+
+async function multicastAddress(addresses) {
+  const socket = createSocket('udp4');
+  try {
+    const ready = once(socket, 'listening');
+    socket.bind(0);
+    await ready;
+    const errors = [];
+    for (const { address } of addresses) {
+      try {
+        socket.setMulticastInterface(address);
+        socket.addMembership('239.255.255.250', address);
+        return address;
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    throw new AggregateError(errors, 'The DLNA smoke fixture requires a non-internal private IPv4 interface that can join the SSDP multicast group.');
+  } finally {
+    await new Promise((resolve) => socket.close(resolve));
+  }
 }
 
 async function waitForApp(base, app) {
@@ -105,17 +134,20 @@ try {
     });
   });
   // The app accepts WebOS targets only on ports 3000 and 3001.
-  const tvAddress = Object.values(networkInterfaces()).flat().find((address) =>
-    address.family === 'IPv4' && /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(address.address)
-  )?.address;
-  assert(tvAddress, 'The WebOS smoke fixture requires an existing private IPv4 interface.');
+  const tvInterfaces = Object.values(networkInterfaces()).flat().filter((address) =>
+    address?.family === 'IPv4' && /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(address.address)
+  );
+  assert(tvInterfaces.length, 'The WebOS smoke fixture requires an existing private IPv4 interface.');
+  const tvAddress = dlna ? await multicastAddress(tvInterfaces.filter(({ internal }) => !internal)) : tvInterfaces[0].address;
+  if (dlna) console.log('The DLNA fixture IPv4 interface can join the SSDP multicast group.');
   await listen(tvHttps, 3001, tvAddress);
   await writeFile(tvsFile, JSON.stringify([{ name: 'Test display', ip: '127.0.0.1' }, { name: 'Session display', ip: tvAddress, 'client-key': 'smoke-key' }]));
   await writeFile(pagesFile, JSON.stringify(savedPages));
   const reservation = createServer();
   const port = await listen(reservation);
   await close(reservation);
-  const env = { ...process.env, PORT: String(port), MODULES: 'ui,webos' };
+  const env = { ...process.env, PORT: String(port), MODULES: dlna ? 'ui,webos,dlna' : 'ui,webos' };
+  if (dlna) env.DLNA_INTERFACES = tvAddress;
   delete env.SCREEN_BASE_URL;
   if (portable) {
     delete env.UI_DIR;
@@ -137,11 +169,18 @@ try {
   const base = `http://127.0.0.1:${port}`;
   const tvs = await waitForApp(base, app);
   assert.equal(tvs.status, 200);
-  assert.match(await tvs.text(), /Test display/);
+  const tvsBody = await tvs.text();
+  assert.match(tvsBody, /Test display/);
+  const request = (path) => fetch(base + path, { signal: AbortSignal.timeout(12_000) });
+  if (dlna) {
+    assert.equal(JSON.parse(tvsBody).music, true, 'DLNA playback must be enabled.');
+    const media = await request('/api/media');
+    assert.equal(media.status, 200);
+    assert.ok(Array.isArray(await media.json()), 'The media route must return an array.');
+  }
   const pages = await fetch(`${base}/api/pages`);
   assert.equal(pages.status, 200);
   assert.deepEqual(await pages.json(), savedPages);
-  const request = (path) => fetch(base + path, { signal: AbortSignal.timeout(12_000) });
 
   // Compare the app's networkInterfaces() result to the Node process running the fixture.
   const screenBase = await request('/api/screen?tv=Session%20display');
@@ -179,7 +218,12 @@ try {
   const doc = await openapi.json();
   assert.equal(doc.openapi, '3.1.0');
   assert.ok(doc.paths['/api/sessions/{sid}'], 'the remote routes are described');
-  assert.equal(doc.paths['/api/players/{id}'], undefined, 'music is off, so its routes are not described');
+  if (dlna) {
+    assert.ok(doc.paths['/api/players/{id}'], 'the player route is described when DLNA is enabled');
+    console.log('DLNA smoke passed: music=true, GET /api/media returned an array, and OpenAPI describes the player route.');
+  } else {
+    assert.equal(doc.paths['/api/players/{id}'], undefined, 'music is off, so its routes are not described');
+  }
   const llms = await request('/llms.txt');
   assert.equal(llms.status, 200);
   assert.match(await llms.text(), /\(\/api\/docs\/pointer\)/);
