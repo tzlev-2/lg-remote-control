@@ -72,12 +72,8 @@
   onMount(() => {
     void remote.loadList();
     const stopPower = remote.watchPower();
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void remote.refreshList().catch(() => {});
-    }, 15_000);
     return () => {
       stopPower();
-      clearInterval(timer);
       remote.stop();
     };
   });
