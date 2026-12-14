@@ -18,7 +18,9 @@ const initialLaunchPoints = [
 const appDefaults = { music: true, apps: initialApps, appsDelay: 0, appsFailed: false, launchPoints: initialLaunchPoints, launchPointsFailed: false, foregroundAppId: 'example.video' };
 const pagesDefaults = { pages: [{ name: 'Example', url: 'https://example.com/saved' }], pagesFailed: false };
 const screenDefaults = { screenDelay: 0, screenError: '' };
-const tv = { on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false, ...appDefaults, ...pagesDefaults, ...screenDefaults };
+const browserDefaults = { launchDelay: 0, launchFailed: false, closeDelay: 0, closeFailed: false, browserForegroundDelay: 0, foregroundDelay: 0, toastFailed: false };
+const browserId = 'com.webos.app.browser';
+const tv = { on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false, ...appDefaults, ...pagesDefaults, ...screenDefaults, ...browserDefaults };
 const songs = ['לכה דודי', 'שלום עליכם', 'מנוחה ושמחה', 'יום זה לישראל'];
 const sockets = new Set<Bun.ServerWebSocket<{ target: string }>>();
 
@@ -47,7 +49,7 @@ Bun.serve<{ target: string }, never>({
         if (body.reset) {
           fixture++;
           list = [...initial];
-          Object.assign(tv, appDefaults, pagesDefaults, screenDefaults);
+          Object.assign(tv, appDefaults, pagesDefaults, screenDefaults, browserDefaults);
         }
         delete body.reset;
         Object.assign(tv, body);
@@ -212,11 +214,36 @@ Bun.serve<{ target: string }, never>({
         return;
       }
       const uri = message.uri.replace('ssap://', '');
+      const later = (delay: number, done: () => void, label: string) => {
+        if (!delay) {
+          done();
+          return;
+        }
+        const startedIn = fixture;
+        setTimeout(() => {
+          if (fixture !== startedIn) return;
+          if (ws.readyState === WebSocket.OPEN) done();
+          tv.log.push(`${label} settled`);
+        }, delay);
+      };
       if (uri === 'system.launcher/launch' || uri === 'system.launcher/close') {
         tv.log.push(`${uri} ${JSON.stringify(message.payload)}`);
-        return reply({ type: 'response', payload: { returnValue: true } });
+        if (message.payload.id !== browserId) return reply({ type: 'response', payload: { returnValue: true } });
+        const launch = uri === 'system.launcher/launch';
+        const failed = launch ? tv.launchFailed : tv.closeFailed;
+        if (launch && !failed) {
+          later(tv.browserForegroundDelay, () => { tv.foregroundAppId = browserId; }, 'browser foreground');
+        }
+        later(launch ? tv.launchDelay : tv.closeDelay, () => {
+          if (!launch && !failed && tv.foregroundAppId === browserId) tv.foregroundAppId = 'example.video';
+          reply({ type: 'response', payload: { returnValue: !failed } });
+        }, launch ? 'launch' : 'close');
+        return;
       }
       if (uri !== 'audio/getVolume') tv.log.push(message.payload?.text ?? message.payload?.message ?? uri);
+      if (uri === 'system.notifications/createToast' && tv.toastFailed) {
+        return reply({ type: 'response', payload: { returnValue: false } });
+      }
       if (uri === 'com.webos.applicationManager/listLaunchPoints') {
         const payload = tv.launchPointsFailed ? { returnValue: false } : { returnValue: true, launchPoints: tv.launchPoints };
         return reply({ type: 'response', payload });
@@ -237,7 +264,9 @@ Bun.serve<{ target: string }, never>({
         return;
       }
       if (uri === 'com.webos.applicationManager/getForegroundAppInfo') {
-        return reply({ type: 'response', payload: { returnValue: true, appId: tv.foregroundAppId } });
+        const appId = tv.foregroundAppId;
+        later(tv.foregroundDelay, () => reply({ type: 'response', payload: { returnValue: true, appId } }), 'foreground');
+        return;
       }
       if (uri === 'audio/volumeUp') tv.volume++;
       if (uri === 'audio/volumeDown') tv.volume--;

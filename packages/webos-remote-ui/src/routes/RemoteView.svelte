@@ -12,6 +12,7 @@
   import KeyboardSheet from './KeyboardSheet.svelte';
   import MediaBrowser from './MediaBrowser.svelte';
   import MessageSheet from './MessageSheet.svelte';
+  import OnScreenBanner from './OnScreenBanner.svelte';
   import PageSheet from './PageSheet.svelte';
   import PowerOffSheet from './PowerOffSheet.svelte';
   import QueueView from './QueueView.svelte';
@@ -42,6 +43,8 @@
     ((tab === 'music' || tab === 'queue') && !remote.music)
   ));
 
+  const showBanner = $derived(connected && !unavailable && (tab === 'remote' || tab === 'apps') && remote.onScreen !== null);
+  let bannerHeight = $state(0);
   let powerConnection = $state<number | null>(null);
   let powerTrigger: HTMLElement | null = null;
   function openPower(trigger?: HTMLElement) {
@@ -104,12 +107,17 @@
   }
 </script>
 
-<main class:wide={tab === 'remote' && connected && showScreen}>
+<main class:wide={tab === 'remote' && connected && showScreen} class:with-banner={showBanner}
+  style:--banner-height={`${bannerHeight}px`}>
   <header>
     <h1>{t.title}</h1>
     <TvPicker {target} {selected} {connection} showList={!tvId} onpick={choose}
       onsettings={() => void openChild(settingsPath())} ondisconnect={disconnect} onpower={openPower} />
   </header>
+
+  {#if showBanner}
+    <OnScreenBanner bind:height={bannerHeight} />
+  {/if}
 
   {#if tvId && !target && remote.listReady}
     <StatusCard message={t.tvNotFound} showList />
@@ -167,12 +175,21 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
-    gap: 0.75rem;
+    --shell-gap: 0.75rem;
+    gap: var(--shell-gap);
     inline-size: min(100%, 27rem);
     min-block-size: 100dvh;
     margin-inline: auto;
     padding-block: calc(0.75rem + env(safe-area-inset-top)) calc(0.75rem + var(--footer-height));
     padding-inline: max(1rem, env(safe-area-inset-right), env(safe-area-inset-left));
+  }
+
+  main.with-banner {
+    --remote-banner-space: calc(var(--banner-height) + var(--shell-gap));
+  }
+
+  @media (max-height: 42rem) {
+    main.with-banner { --shell-gap: 0.4rem; }
   }
 
   h1 {
