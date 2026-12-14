@@ -49,11 +49,12 @@ test('direct entry, reload, history and playback keep opaque IDs', async ({ page
 test('missing source and folder offer recovery', async ({ page }) => {
   await page.goto(`${root}/missing`);
   await expect(page.getByRole('alert')).toContainText('שרת המדיה');
-  await page.getByRole('link', { name: 'מקורות' }).last().click();
+  await page.getByRole('link', { name: 'מקורות' }).click();
   await expect(page).toHaveURL(root);
   await page.goto(`${root}/server/missing`);
   await expect(page.getByRole('alert')).toContainText('התיקייה');
   await expect(page.getByRole('link', { name: 'מקור בדיקה' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'מקורות' })).toHaveCount(1);
 });
 
 test('a delayed source cannot overwrite the sources after Back', async ({ page }) => {

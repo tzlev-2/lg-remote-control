@@ -82,7 +82,7 @@
     <button type="button" class="key" onclick={() => music.browse(location.server, location.folders)}>{t.retry}</button>
   {:else if music.missing}
     <p role="alert">{music.missing === 'server' ? t.mediaServerMissing : t.mediaFolderMissing}</p>
-    <a href={url(null)}>{t.servers}</a>
+    {#if music.missing === 'server'}<a href={url(null)}>{t.servers}</a>{/if}
     <button type="button" class="key" onclick={() => music.browse(location.server, location.folders)}>{t.retry}</button>
   {:else if !music.server}
     <ul>
