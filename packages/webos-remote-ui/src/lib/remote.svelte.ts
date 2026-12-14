@@ -2,6 +2,7 @@ import { pageUrl } from 'app/contract';
 import { browserWebSocket, connect, RefusedError, UnreachableError, type Tv as TvConnection } from 'lg-webos-remote/browser';
 import { readMessage, type Payload } from 'lg-webos-remote/core';
 import { resolveProxyPath, resolveWebSocketUrl } from './env';
+import { watchEventStream } from './event-source';
 import { isValidMac } from './network';
 import { t } from './texts';
 import { clearLastTv, fetchTvList, saveLastTv, type Tv, type Power } from './tv-list';
@@ -114,34 +115,22 @@ class RemoteState {
 
   watchPower() {
     this.#stopPower?.();
-    let source: EventSource;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    const open = () => {
-      source = new EventSource(resolveProxyPath('/api/tvs/events'));
-      source.addEventListener('power', (event) => {
-        let data: Power & { id: string };
-        try { data = JSON.parse((event as MessageEvent).data); } catch { return; }
-        const { id, ...power } = data;
-        if (!this.tvs.some((tv) => tv.id === id)) {
-          void this.refreshList().catch(() => {});
-          return;
-        }
-        this.tvs = this.tvs.map((tv) => tv.id === id ? { ...tv, power } : tv);
-        if (this.selected?.id !== id) return;
-        const previous = this.selected.power;
-        this.selected = { ...this.selected, power };
-        this.#followPower(power, previous);
-      });
-      source.onerror = () => {
-        if (source.readyState === EventSource.CLOSED && this.tvs.some((tv) => tv.power)) {
-          retry = setTimeout(open, 5000);
-        }
-      };
-    };
-    open();
+    const stopStream = watchEventStream(resolveProxyPath('/api/tvs/events'), 'power', (message) => {
+      let data: Power & { id: string };
+      try { data = JSON.parse(message); } catch { return; }
+      const { id, ...power } = data;
+      if (!this.tvs.some((tv) => tv.id === id)) {
+        void this.refreshList().catch(() => {});
+        return;
+      }
+      this.tvs = this.tvs.map((tv) => tv.id === id ? { ...tv, power } : tv);
+      if (this.selected?.id !== id) return;
+      const previous = this.selected.power;
+      this.selected = { ...this.selected, power };
+      this.#followPower(power, previous);
+    }, (signal) => this.refreshList(signal), 15_000);
     const stop = () => {
-      clearTimeout(retry);
-      source.close();
+      stopStream();
       if (this.#stopPower === stop) this.#stopPower = null;
     };
     this.#stopPower = stop;
@@ -163,8 +152,9 @@ class RemoteState {
   }
 
   /** נגני DLNA מצטרפים לרשימה ויוצאים ממנה תוך כדי. */
-  async refreshList() {
-    const list = await fetchTvList();
+  async refreshList(signal?: AbortSignal) {
+    const list = await fetchTvList(signal);
+    if (signal?.aborted) return;
     const selected = this.selected;
     // Pairing can promote a discovered target to a configured TV during a refresh.
     if (selected && this.found.some((tv) => tv.id === selected.id) && !list.tvs.some((tv) => tv.id === selected.id)) {

@@ -41,8 +41,8 @@ export interface TvList {
   music: boolean;
 }
 
-export async function fetchTvList(): Promise<TvList> {
-  const response = await fetch(resolveProxyPath('/api/tvs'), { cache: 'no-store' });
+export async function fetchTvList(signal?: AbortSignal): Promise<TvList> {
+  const response = await fetch(resolveProxyPath('/api/tvs'), { cache: 'no-store', signal });
   if (!response.ok) throw new Error(`tvs ${response.status}`);
   type Item = Record<string, string> & { dlnaOnly?: boolean; power?: Power };
   const { tvs, found = [], music } = (await response.json()) as { tvs: Item[]; found?: Item[]; music: boolean };

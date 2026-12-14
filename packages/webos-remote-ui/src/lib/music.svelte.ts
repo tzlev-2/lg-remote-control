@@ -1,5 +1,6 @@
 import { isRunning } from 'app/contract';
 import { resolveProxyPath } from './env';
+import { readEventSnapshot, watchEventStream } from './event-source';
 import { remote } from './remote.svelte';
 import { t } from './texts';
 
@@ -25,7 +26,6 @@ export interface PlayerView {
 }
 
 const NOTHING: PlayerView = { stage: 'idle', phase: 'idle', current: null, position: 0, entries: [] };
-const RETRY = 5000;
 
 type Folder = { id: string; title: string };
 
@@ -54,24 +54,16 @@ class MusicState {
     this.#tv = tv;
     this.player = NOTHING;
     if (!tv) return;
-    let source: EventSource;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const open = () => {
-      source = new EventSource(resolveProxyPath(`/api/players/${encodeURIComponent(tv)}/events`));
-      source.onmessage = (event) => {
-        const view = JSON.parse(event.data) as PlayerView;
-        if (view.stage !== 'failed') this.dismissed = false;
-        this.player = view;
-      };
-      source.onerror = () => {
-        if (source.readyState === EventSource.CLOSED) timer = setTimeout(open, RETRY);
-      };
+    const url = resolveProxyPath(`/api/players/${encodeURIComponent(tv)}/events`);
+    const receive = (message: string) => {
+      const view = JSON.parse(message) as PlayerView;
+      if (view.stage !== 'failed') this.dismissed = false;
+      this.player = view;
     };
-    open();
-    return () => {
-      clearTimeout(timer);
-      source.close();
-    };
+    return watchEventStream(url, 'message', receive, async (signal) => {
+      const message = await readEventSnapshot(url, signal);
+      if (message !== undefined && !signal.aborted) receive(message);
+    });
   }
 
   /** Resolve each opaque folder against its parent to recover breadcrumb titles. */
