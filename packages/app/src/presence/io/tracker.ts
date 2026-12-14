@@ -8,6 +8,7 @@ import type { Power, PowerState } from '../../contract/index.ts';
 const URI = 'ssap://com.webos.service.tvpower/power/getPowerState';
 const INTERVAL = 5000;
 const PROBE_TIMEOUT = 1000;
+const MISSED_PROBES = 2;
 
 type Connection = Pick<Remote, 'subscribe' | 'closed' | 'close'>;
 type Connect = (ip: string, key: string, signal: AbortSignal) => Promise<Connection>;
@@ -18,6 +19,7 @@ interface Entry {
   key?: string;
   power: Power;
   controller: AbortController;
+  missedProbes: number;
   remote?: Connection;
   timer?: ReturnType<typeof setTimeout>;
 }
@@ -68,9 +70,19 @@ export function createPresence(
       // Re-read the store after probing so a removed or changed key cannot be used.
       sync();
       if (!current(id, entry)) return;
+      if (entry.remote) {
+        entry.missedProbes = open ? 0 : entry.missedProbes + 1;
+        // A sleeping TV can disappear without closing its existing TCP sockets.
+        if (entry.missedProbes >= MISSED_PROBES) {
+          const remote = entry.remote;
+          entry.remote = undefined;
+          remote.close();
+          update(id, entry, 'off');
+        }
+        return;
+      }
       if (!open || !entry.key) {
         update(id, entry, open ? 'on' : 'off');
-        schedule(id, entry);
         return;
       }
 
@@ -81,10 +93,10 @@ export function createPresence(
         return;
       }
       entry.remote = remote;
+      entry.missedProbes = 0;
       void remote.closed.then(() => {
         if (entry.remote !== remote) return;
         entry.remote = undefined;
-        schedule(id, entry);
       });
 
       let updated = false;
@@ -103,6 +115,7 @@ export function createPresence(
       const remote = entry.remote;
       entry.remote = undefined;
       remote?.close();
+    } finally {
       schedule(id, entry);
     }
   }
@@ -123,7 +136,8 @@ export function createPresence(
         ip: tv.ip,
         key,
         power: { state: 'unknown', since: new Date().toISOString(), paired: !!key },
-        controller: new AbortController()
+        controller: new AbortController(),
+        missedProbes: 0
       };
       entries.set(id, entry);
       for (const listener of listeners) listener({ id, ...entry.power });

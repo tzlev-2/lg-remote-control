@@ -334,6 +334,22 @@ try {
   } finally {
     socket.terminate();
   }
+
+  // Stop accepting TCP connections while the existing power WebSocket is still open.
+  // A TV's Wi-Fi can disappear without sending a close frame.
+  assert.equal(powerSubscriptions.size, 1);
+  tvHttps.close();
+  assert.equal(powerSubscriptions.size, 1);
+  let powerAfterPortLoss;
+  for (let attempt = 0; attempt < 65; attempt++) {
+    const response = await request('/api/tvs');
+    powerAfterPortLoss = (await response.json()).tvs.find(({ id }) => id === 'Session display').power;
+    if (powerAfterPortLoss.state === 'off') break;
+    await delay(250);
+  }
+  assert.equal(powerAfterPortLoss?.state, 'off', 'Power tracking recovers when the TV disappears without a close frame');
+  console.log('Power smoke passed: SSAP standby and TCP loss with the control socket still open.');
+
   if (portable) {
     console.log('Relocated binary loaded the bundled UI and adjacent TV configuration without path overrides.');
     app.kill();
