@@ -3,21 +3,29 @@
   import { t } from '$lib/texts';
   import Icon from './Icon.svelte';
 
-  let { height = $bindable(0) }: { height?: number } = $props();
+  let {
+    height = $bindable(0),
+    browserInForeground = false,
+    onclose = () => void remote.closePage()
+  }: { height?: number; browserInForeground?: boolean; onclose?: () => void } = $props();
 </script>
 
-{#if remote.onScreen}
+{#if remote.onScreen || browserInForeground}
   <div class="banner" bind:offsetHeight={height}>
     <Icon name="screen" size={18} />
     <p role="status">
-      {t.onScreenLaunch}
-      {#if remote.onScreen.kind === 'message'}
-        <strong>{t.onScreenMessage}</strong>
+      {#if remote.onScreen}
+        {t.onScreenLaunch}
+        {#if remote.onScreen.kind === 'message'}
+          <strong>{t.onScreenMessage}</strong>
+        {:else}
+          <strong>{t.onScreenPage} <bdi>{remote.onScreen.title}</bdi></strong>
+        {/if}
       {:else}
-        <strong>{t.onScreenPage} <bdi>{remote.onScreen.title}</bdi></strong>
+        <strong>{t.onScreenBrowser}</strong>
       {/if}
     </p>
-    <button type="button" disabled={remote.browserBusy} onclick={() => remote.closePage()}>{t.onScreenCloseBrowser}</button>
+    <button type="button" disabled={remote.browserBusy} onclick={onclose}>{t.onScreenCloseBrowser}</button>
   </div>
 {/if}
 

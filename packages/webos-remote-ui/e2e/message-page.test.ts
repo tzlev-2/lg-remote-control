@@ -112,6 +112,29 @@ test('פס על המסך: השקה איטית, מעבר לשוניות וחיו�
   expect(await commands(page, 'close')).toEqual([]);
 });
 
+test('דפדפן בחזית ניתן לסגירה באפליקציות אחרי רענון וחיבור מחדש', async ({ page }) => {
+  await page.goto(remotePath);
+  await launchSavedPage(page);
+  await page.getByRole('button', { name: 'אפליקציות', exact: true }).click();
+  await expect(page).toHaveURL(`${tvPath}/apps`);
+  await expect(page.getByRole('button', { name: 'סגירת דפדפן' })).toHaveCount(1);
+
+  await page.reload();
+  const close = page.getByRole('button', { name: 'סגירת דפדפן' });
+  await expect(banner(page)).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'הדפדפן פתוח' })).toBeVisible();
+  await expect(close).toBeEnabled();
+
+  const newSocket = page.waitForEvent('websocket', (socket) => socket.url().includes('/ws?'));
+  await mock(page, { drop: true });
+  await newSocket;
+  await connected(page);
+  await close.click();
+  await expect(close).toHaveCount(0);
+  expect(await commands(page, 'launch')).toHaveLength(1);
+  expect(await commands(page, 'close')).toEqual(['system.launcher/close {"id":"com.webos.app.browser"}']);
+});
+
 test('פס על המסך נעלם אם אפליקציה אחרת נשארת בחזית אחרי חלון ההשקה', async ({ page }) => {
   await mock(page, { browserForegroundDelay: 20000, foregroundAppId: 'example.radio' });
   await page.goto(remotePath);
@@ -271,5 +294,8 @@ for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
     await expect(page.getByRole('button', { name: 'Video', exact: true })).toBeVisible();
     await expect(banner(page)).toBeInViewport();
     await shot('page-banner-apps');
+    await page.reload();
+    await expect(page.getByRole('status').filter({ hasText: 'הדפדפן פתוח' })).toBeVisible();
+    await shot('browser-banner-apps');
   });
 }

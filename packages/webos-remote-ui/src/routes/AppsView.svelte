@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
-  import { remote, type TvApp } from '$lib/remote.svelte';
+  import { BROWSER_APP_ID, remote, type TvApp } from '$lib/remote.svelte';
   import { t } from '$lib/texts';
+  import OnScreenBanner from './OnScreenBanner.svelte';
 
   const FOREGROUND_INTERVAL = 1500;
   const brokenIcons = new SvelteSet<string>();
@@ -10,6 +11,16 @@
   let failed = $state(false);
   let foreground = $state<string | null>(null);
   let mounted = false;
+  let foregroundVersion = 0;
+
+  async function closeBrowser() {
+    const closed = await remote.closePage();
+    if (closed && mounted) {
+      // Ignore a foreground reply sampled before the browser closed.
+      foregroundVersion++;
+      foreground = null;
+    }
+  }
 
   async function load() {
     failed = false;
@@ -27,9 +38,10 @@
 
     async function refreshForeground() {
       if (document.visibilityState === 'visible') {
+        const version = foregroundVersion;
         const id = await remote.foregroundAppId().catch(() => null);
         if (!mounted) return;
-        foreground = id;
+        if (version === foregroundVersion) foreground = id;
       }
       timer = setTimeout(refreshForeground, FOREGROUND_INTERVAL);
     }
@@ -42,6 +54,10 @@
     };
   });
 </script>
+
+{#if foreground === BROWSER_APP_ID && !remote.onScreen}
+  <OnScreenBanner browserInForeground onclose={closeBrowser} />
+{/if}
 
 {#if failed}
   <div class="feedback">

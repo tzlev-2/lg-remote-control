@@ -82,6 +82,7 @@ export const t = {
   messageHistory: 'נשלחו לאחרונה',
   messageScreenFailed: 'לא ניתן לקבל את כתובת דף ההודעה.',
   onScreenLaunch: 'נשלח:',
+  onScreenBrowser: 'הדפדפן פתוח',
   onScreenMessage: 'הודעה במסך מלא',
   onScreenPage: 'דף',
   onScreenCloseBrowser: 'סגירת דפדפן',

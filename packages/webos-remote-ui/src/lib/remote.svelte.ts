@@ -9,7 +9,7 @@ import { wakeService } from './wake-service';
 
 /** צעד גדול מזה נבלע במסך. מה שמעבר לו נשלח בתמונה הבאה של הדפדפן, צעד אחד בכל פעם. */
 const MAX_POINTER_STEP = 64;
-const BROWSER_APP_ID = 'com.webos.app.browser';
+export const BROWSER_APP_ID = 'com.webos.app.browser';
 const FOREGROUND_POLL_INTERVAL = 1500;
 const FOREGROUND_LAUNCH_GRACE = 6000;
 
