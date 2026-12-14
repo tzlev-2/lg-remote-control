@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { decodeScreenMessage, SCREEN_MESSAGE_PARAMETER } from '../../contract/index.ts';
 import type { Runtime } from '../../runtime/ports.ts';
 import { configuredScreenBase, matchingInterface } from '../core/address.ts';
 import { renderScreenMessage, validScreenMessage } from '../core/message.ts';
@@ -16,7 +17,11 @@ export function screen({ baseUrl, port, findTvIp, networkInterfaces }: Options) 
   app.get('/screen', (c) => {
     c.header('Cache-Control', 'no-store');
     const query = new URL(c.req.url).searchParams;
-    const message = { text: query.get('text') ?? '', title: query.get('title') ?? undefined };
+    const encoded = query.get(SCREEN_MESSAGE_PARAMETER);
+    const message = encoded === null
+      ? { text: query.get('text') ?? '', title: query.get('title') ?? undefined }
+      : decodeScreenMessage(encoded);
+    if (!message) return c.json({ error: 'קידוד ההודעה אינו תקין.' }, 400);
     if (!validScreenMessage(message)) return c.json({ error: 'טקסט ההודעה חסר, או שהטקסט או הכותרת ארוכים מדי.' }, 400);
     c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
     c.header('Referrer-Policy', 'no-referrer');

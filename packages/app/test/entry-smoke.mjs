@@ -152,6 +152,11 @@ try {
   assert.equal(screenPage.status, 200);
   assert.match(screenPage.headers.get('content-type'), /^text\/html\b/);
   assert.match(await screenPage.text(), /<title>Example<\/title>[\s\S]*Hello &amp; &lt;script&gt;\nשלום/);
+  const launchMessage = { text: 'שלום & <בדיקה>\nLG screen check', title: 'Example & Test' };
+  const encodedMessage = Buffer.from(JSON.stringify(launchMessage), 'utf8').toString('base64url');
+  const launchedPage = await request(decodeURIComponent(`/screen?message=${encodedMessage}`));
+  assert.equal(launchedPage.status, 200);
+  assert.match(await launchedPage.text(), /<title>Example &amp; Test<\/title>[\s\S]*שלום &amp; &lt;בדיקה&gt;\nLG screen check/);
 
   const index = await request('/');
   assert.equal(index.status, 200);

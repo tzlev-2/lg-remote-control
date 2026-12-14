@@ -35,7 +35,7 @@ Opening answers 201:
 ## Show a full-screen message
 
 1. With the `ui` module enabled, call `GET /api/screen?tv=<id>` with the URL-encoded TV ID from `GET /api/tvs`. The response contains `{ "base": "http://192.0.2.10:3006" }`. The server uses `SCREEN_BASE_URL` when configured. Otherwise it selects a local IPv4 interface on the TV's subnet and uses `PORT`. A 503 response means the server could not provide a usable base.
-2. Append `/screen` to the base and URL-encode the text in the `text` query parameter (up to 500 UTF-16 code units). An optional `title` parameter sets a heading (up to 80). For example, `http://192.0.2.10:3006/screen?text=Hello%0AWorld&title=Example`. The TV loads this URL directly. The message is carried in the URL and may appear in browser history or access logs.
+2. Append `/screen` to the base. For a TV browser, encode a JSON object with `text` (up to 500 UTF-16 code units) and optional `title` (up to 80) as UTF-8 bytes and then unpadded Base64URL. Pass the result as the `message` query parameter. This preserves punctuation and line breaks if the TV decodes the target URL before parsing the query. The route also accepts plain URL-encoded `text` and `title` when `message` is absent. The TV loads the URL directly, and the message may appear in browser history or access logs.
 3. Use `listApps` to verify that `com.webos.app.browser` is available. Send `launch` with that ID and the message URL as `params.target`. To remove the message, send `closeApp` with the same ID.
 
 ## Commands

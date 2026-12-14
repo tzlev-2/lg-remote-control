@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { SCREEN_TEXT_LIMIT, SCREEN_TITLE_LIMIT } from '../src/contract/index.ts';
+import { encodeScreenMessage, SCREEN_MESSAGE_PARAMETER, SCREEN_TEXT_LIMIT, SCREEN_TITLE_LIMIT } from '../src/contract/index.ts';
 import { createApp, readConfig } from '../src/main.ts';
 import { createBunRuntime } from '../src/runtime/bun.ts';
 import { createNodeRuntime } from '../src/runtime/node.ts';
@@ -120,6 +120,34 @@ test('a literal percent sign in a message URL is rendered as text', async () => 
   const response = await appWith().request('/screen?text=100%');
   expect(response.status).toBe(200);
   expect(await response.text()).toContain('<p dir="auto">100%</p>');
+});
+
+test('encoded text and title survive a browser decoding the complete launch URL', async () => {
+  const message = { text: 'שלום & <בדיקה>\nLG screen check', title: 'עברית & <English>' };
+  const encoded = encodeScreenMessage(message);
+  expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/);
+  expect(JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))).toEqual(message);
+
+  const legacy = new URLSearchParams(message);
+  const changedLegacy = new URL(decodeURIComponent(`https://example.com/screen?${legacy}`));
+  expect(changedLegacy.searchParams.get('text')).toBe('שלום ');
+
+  const query = new URLSearchParams({ [SCREEN_MESSAGE_PARAMETER]: encoded, text: 'Older format' });
+  const response = await appWith().request(decodeURIComponent(`https://example.com/screen?${query}`));
+  expect(response.status).toBe(200);
+  const html = await response.text();
+  expect(html).toContain('<title>עברית &amp; &lt;English&gt;</title>');
+  expect(html).toContain('<p dir="auto">שלום &amp; &lt;בדיקה&gt;\nLG screen check</p>');
+  expect(html).not.toContain('Older format');
+});
+
+test('malformed or overlong encoded messages are rejected', async () => {
+  const app = appWith();
+  const invalid = ['', '_w', 'bm90LWpzb24', 'YWJj=', encodeScreenMessage({ text: 'x'.repeat(SCREEN_TEXT_LIMIT + 1) })];
+  for (const candidate of invalid) {
+    const query = new URLSearchParams({ [SCREEN_MESSAGE_PARAMETER]: candidate, text: 'Valid legacy text' });
+    expect((await app.request(`/screen?${query}`)).status).toBe(400);
+  }
 });
 
 test('both screen routes are off without the ui module', async () => {

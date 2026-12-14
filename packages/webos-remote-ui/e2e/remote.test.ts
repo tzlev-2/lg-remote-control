@@ -388,10 +388,12 @@ test('חלונית ההודעות שולחת הודעה קצרה או דף במ�
   expect(commands).toHaveLength(1);
   const launch = JSON.parse(commands[0]!.slice('system.launcher/launch '.length));
   expect(launch.id).toBe(browser.id);
-  const url = new URL(launch.params.target);
+  const url = new URL(decodeURIComponent(launch.params.target));
   expect(url.origin).toBe('http://192.0.2.10:3006');
   expect(url.pathname).toBe('/remote/screen');
-  expect(url.searchParams.get('text')).toBe(text);
+  const encodedMessage = url.searchParams.get('message');
+  expect(encodedMessage).toMatch(/^[A-Za-z0-9_-]+$/);
+  expect(JSON.parse(Buffer.from(encodedMessage!, 'base64url').toString('utf8'))).toEqual({ text });
 
   await openMessageSheet(page);
   await useFullScreen(page);

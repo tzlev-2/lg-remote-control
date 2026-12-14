@@ -41,7 +41,7 @@
         return;
       }
 
-      const url = await screenMessageUrl(tv.id, text, lifetime.signal);
+      const url = await screenMessageUrl(tv.id, { text }, lifetime.signal);
       if (!active()) return;
       const result = await remote.openPage(url, lifetime.signal);
       if (!active()) return;

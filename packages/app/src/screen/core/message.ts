@@ -1,9 +1,4 @@
-import { SCREEN_TEXT_LIMIT, SCREEN_TITLE_LIMIT } from '../../contract/index.ts';
-
-interface ScreenMessage {
-  text: string;
-  title?: string;
-}
+import { SCREEN_TEXT_LIMIT, SCREEN_TITLE_LIMIT, type ScreenMessage } from '../../contract/index.ts';
 
 export function validScreenMessage({ text, title }: ScreenMessage): boolean {
   return text.length <= SCREEN_TEXT_LIMIT && !!text.trim() && (title?.length ?? 0) <= SCREEN_TITLE_LIMIT;
