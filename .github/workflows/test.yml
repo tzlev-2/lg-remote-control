@@ -75,12 +75,12 @@ jobs:
           wc -c .scriptc/lg-remote-control
       - name: Smoke-test the native entry
         if: matrix.arch == 'x64'
-        run: node packages/app/test/entry-smoke.mjs .scriptc/lg-remote-control
+        run: node packages/app/test/entry-smoke.mjs --dlna .scriptc/lg-remote-control
       - name: Stage the Linux executable and UI
         run: bash .github/scripts/stage-binary.sh .scriptc/lg-remote-control
       - name: Smoke-test the relocated executable
         if: matrix.arch == 'x64'
-        run: node packages/app/test/entry-smoke.mjs --portable .scriptc/bundle/lg-remote-control
+        run: node packages/app/test/entry-smoke.mjs --portable --dlna .scriptc/bundle/lg-remote-control
       - name: Package the Linux executable and UI
         env:
           ARCH: ${{ matrix.arch }}
@@ -113,9 +113,9 @@ jobs:
           mkdir -p .scriptc/bundle
           tar -xzf .scriptc/lg-remote-control-linux-arm64.tar.gz -C .scriptc/bundle
           cp -R .scriptc/bundle/ui packages/webos-remote-ui/build
-          node packages/app/test/entry-smoke.mjs .scriptc/bundle/lg-remote-control
+          node packages/app/test/entry-smoke.mjs --dlna .scriptc/bundle/lg-remote-control
       - name: Smoke-test the relocated arm64 executable
-        run: node packages/app/test/entry-smoke.mjs --portable .scriptc/bundle/lg-remote-control
+        run: node packages/app/test/entry-smoke.mjs --portable --dlna .scriptc/bundle/lg-remote-control
       - uses: actions/upload-artifact@v4
         with:
           name: lg-remote-control-linux-arm64
@@ -182,9 +182,9 @@ jobs:
         run: |
           Expand-Archive .scriptc/lg-remote-control-windows-x64.zip .scriptc/bundle
           Copy-Item -Recurse .scriptc/bundle/ui packages/webos-remote-ui/build
-          node packages/app/test/entry-smoke.mjs .scriptc/bundle/lg-remote-control.exe
+          node packages/app/test/entry-smoke.mjs --dlna .scriptc/bundle/lg-remote-control.exe
       - name: Smoke-test the relocated Windows executable
-        run: node packages/app/test/entry-smoke.mjs --portable .scriptc/bundle/lg-remote-control.exe
+        run: node packages/app/test/entry-smoke.mjs --portable --dlna .scriptc/bundle/lg-remote-control.exe
       - uses: actions/upload-artifact@v4
         with:
           name: lg-remote-control-windows-x64
