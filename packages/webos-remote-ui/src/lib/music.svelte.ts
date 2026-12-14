@@ -36,6 +36,7 @@ class MusicState {
   items = $state.raw<MediaItem[]>([]);
   loading = $state(false);
   failed = $state(false);
+  missing = $state<'server' | 'folder' | null>(null);
   player = $state.raw<PlayerView>(NOTHING);
   /** כישלון שכבר נסגר. */
   dismissed = $state(false);
@@ -73,61 +74,59 @@ class MusicState {
     };
   }
 
-  async loadServers() {
-    const servers = await this.#fetch<{ id: string; name: string }[]>('/api/media');
-    if (!servers) return;
-    this.servers = servers;
-    if (servers.length === 1 && !this.server) await this.openServer(servers[0]);
-  }
-
-  async openServer(server: { id: string; name: string } | null) {
-    this.server = server;
-    this.items = [];
-    if (server) await this.#open([{ id: '0', title: server.name }]);
-    else {
-      this.path = [];
-      await this.loadServers();
-    }
-  }
-
-  openFolder(folder: Folder) {
-    return this.#open([...this.path, { id: folder.id, title: folder.title }]);
-  }
-
-  goTo(index: number) {
-    return this.#open(this.path.slice(0, index + 1));
-  }
-
-  reload() {
-    return this.server ? this.#open(this.path) : this.loadServers();
-  }
-
-  async #open(path: Folder[]) {
-    const server = this.server;
-    if (!server) return;
-    this.path = path;
-    this.items = [];
-    const folder = path[path.length - 1].id;
-    const items = await this.#fetch<MediaItem[]>(`/api/media/${encodeURIComponent(server.id)}/items?folder=${encodeURIComponent(folder)}`);
-    if (items) this.items = items;
-  }
-
-  /** null: נכשל, או שבינתיים נפתח משהו אחר. */
-  async #fetch<T>(path: string): Promise<T | null> {
+  /** Resolve each opaque folder against its parent to recover breadcrumb titles. */
+  async browse(serverId: string | null, folders: string[]) {
     const load = ++this.#load;
     this.loading = true;
     this.failed = false;
+    this.missing = null;
+    this.server = null;
+    this.path = [];
+    this.items = [];
     try {
-      const response = await fetch(resolveProxyPath(path), { cache: 'no-store' });
-      if (!response.ok) throw new Error(String(response.status));
-      const result = (await response.json()) as T;
-      return load === this.#load ? result : null;
+      const get = async <T>(url: string): Promise<T> => {
+        const response = await fetch(resolveProxyPath(url), { cache: 'no-store' });
+        if (!response.ok) throw new Error(String(response.status));
+        return response.json() as Promise<T>;
+      };
+      const servers = await get<{ id: string; name: string }[]>('/api/media');
+      if (load !== this.#load) return;
+      this.servers = servers;
+      if (serverId === null) return;
+      const server = servers.find((item) => item.id.replace(/^uuid:/, '') === serverId);
+      if (!server) {
+        this.missing = 'server';
+        return;
+      }
+      this.server = server;
+      const path: Folder[] = [{ id: '0', title: server.name }];
+      this.path = [...path];
+      for (let index = 0; index <= folders.length; index++) {
+        const folder = path[path.length - 1].id;
+        const items = await get<MediaItem[]>(`/api/media/${encodeURIComponent(server.id)}/items?folder=${encodeURIComponent(folder)}`);
+        if (load !== this.#load) return;
+        if (index === folders.length) {
+          this.items = items;
+          return;
+        }
+        const next = items.find((item) => item.kind === 'folder' && item.id === folders[index]);
+        if (!next) {
+          this.missing = 'folder';
+          return;
+        }
+        path.push({ id: next.id, title: next.title });
+        this.path = [...path];
+      }
     } catch {
       if (load === this.#load) this.failed = true;
-      return null;
     } finally {
       if (load === this.#load) this.loading = false;
     }
+  }
+
+  cancelBrowse() {
+    ++this.#load;
+    this.loading = false;
   }
 
   /** מנגן את התיקייה, מהשיר שנבחר. */

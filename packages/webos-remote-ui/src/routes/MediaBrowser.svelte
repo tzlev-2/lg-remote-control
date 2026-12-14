@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { page } from '$app/state';
+  import { goto } from '$app/navigation';
   import { clockText, music, type MediaItem } from '$lib/music.svelte';
   import { t } from '$lib/texts';
   import Art from './Art.svelte';
@@ -19,21 +20,47 @@
     filter = '';
   });
 
-  onMount(() => {
-    if (!music.server) void music.loadServers();
+  // URL parsers collapse dot-only segments, even when percent-encoded.
+  // Escape them and the escape prefix before encoding each opaque ID.
+  const encodeId = (id: string) => encodeURIComponent(id === '.' || id === '..' || id.startsWith('~') ? `~${id}` : id);
+  const decodeId = (id: string) => {
+    const decoded = decodeURIComponent(id);
+    return decoded === '~.' || decoded === '~..' || decoded.startsWith('~~') ? decoded.slice(1) : decoded;
+  };
+
+  // Split before decoding: encoded slashes are part of an opaque folder ID.
+  const location = $derived.by(() => {
+    const parts = page.url.pathname.split('/');
+    const musicIndex = parts.indexOf('music', 3);
+    const root = parts.slice(0, musicIndex + 1).join('/');
+    try {
+      const segments = parts.slice(musicIndex + 1).filter(Boolean).map(decodeId);
+      return { root, server: segments[0] ?? null, folders: segments.slice(1) };
+    } catch {
+      return { root, server: '', folders: [] as string[] };
+    }
+  });
+  const url = (server: string | null, folders: string[] = []) =>
+    location.root + (server === null ? '' : '/' + [server, ...folders].map(encodeId).join('/'));
+  const navigate = (server: string | null, folders: string[] = []) => goto(url(server, folders), { noScroll: true });
+
+  $effect(() => {
+    const { server, folders } = location;
+    void music.browse(server, folders);
+    return () => music.cancelBrowse();
   });
 
-  const open = (item: MediaItem) => (item.kind === 'folder' ? music.openFolder(item) : music.play(item));
+  const open = (item: MediaItem) => item.kind === 'folder'
+    ? navigate(location.server, [...location.folders, item.id])
+    : music.play(item);
 </script>
 
 <section>
   {#if music.server}
     <nav aria-label={t.servers}>
-      {#if music.servers.length > 1}
-        <button type="button" onclick={() => music.openServer(null)}>{t.servers}</button>
-      {/if}
+      <a href={url(null)}>{t.servers}</a>
       {#each music.path as step, index (index)}
-        <button type="button" aria-current={index === music.path.length - 1 ? 'page' : undefined} onclick={() => music.goTo(index)}><bdi>{step.title}</bdi></button>
+        <a aria-current={index === music.path.length - 1 && !music.missing ? 'page' : undefined} href={url(location.server, location.folders.slice(0, index))}><bdi>{step.title}</bdi></a>
       {/each}
     </nav>
     {#if songs > 1 || music.items.length >= FILTER_FROM}
@@ -52,13 +79,17 @@
     <p role="status">{t.mediaLoading}</p>
   {:else if music.failed}
     <p role="alert">{t.mediaFailed}</p>
-    <button type="button" class="key" onclick={() => music.reload()}>{t.retry}</button>
+    <button type="button" class="key" onclick={() => music.browse(location.server, location.folders)}>{t.retry}</button>
+  {:else if music.missing}
+    <p role="alert">{music.missing === 'server' ? t.mediaServerMissing : t.mediaFolderMissing}</p>
+    <a href={url(null)}>{t.servers}</a>
+    <button type="button" class="key" onclick={() => music.browse(location.server, location.folders)}>{t.retry}</button>
   {:else if !music.server}
     <ul>
       {#each music.servers as server (server.id)}
-        <li><button type="button" class="row" onclick={() => music.openServer(server)}><Art icon="folder" /><span class="text"><bdi>{server.name}</bdi></span></button></li>
+        <li><button type="button" class="row" onclick={() => navigate(server.id.replace(/^uuid:/, ''))}><Art icon="folder" /><span class="text"><bdi>{server.name}</bdi></span></button></li>
       {:else}
-        <li class="empty"><p>{t.noServers}</p><button type="button" class="key" onclick={() => music.loadServers()}>{t.retry}</button></li>
+        <li class="empty"><p>{t.noServers}</p><button type="button" class="key" onclick={() => music.browse(null, [])}>{t.retry}</button></li>
       {/each}
     </ul>
   {:else if !shown.length}
@@ -97,20 +128,23 @@
     align-items: center;
   }
 
-  nav button {
+  nav a {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
     min-block-size: 2.5rem;
     padding: 0 0.4rem;
     background: transparent;
     color: var(--accent);
   }
 
-  nav button + button::before {
+  nav a + a::before {
     content: '/';
     padding-inline-end: 0.8rem;
     color: var(--soft);
   }
 
-  nav button[aria-current] {
+  nav a[aria-current] {
     color: var(--ink);
     font-weight: 600;
   }
