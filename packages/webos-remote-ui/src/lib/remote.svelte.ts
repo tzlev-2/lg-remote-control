@@ -214,7 +214,8 @@ class RemoteState {
     const home = await remote.call('ssap://com.webos.applicationManager/listLaunchPoints').catch(() => null);
     if (remote !== this.#remote) throw new Error('connection changed');
     if (Array.isArray(home?.launchPoints)) {
-      const tiles = appTiles(home.launchPoints, ip, true);
+      const defaults = home.launchPoints.filter((point: Payload) => point?.lptype === 'default');
+      const tiles = appTiles(defaults, ip, true);
       if (tiles.length) return tiles;
     }
 
