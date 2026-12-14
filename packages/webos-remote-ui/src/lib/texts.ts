@@ -1,6 +1,15 @@
 /** כל הטקסטים של הממשק במקום אחד. */
 
 export const t = {
+  unpaired: 'לא צומד',
+  screenOffPlaying: 'המסך כבוי, הקול פועל',
+  powerState: {
+    on: 'דולק',
+    off: 'כבוי',
+    standby: 'מצב המתנה',
+    screenOff: 'המסך כבוי, הקול פועל',
+    unknown: 'מצב לא ידוע'
+  },
   title: 'שלט למסך',
   pickTv: 'בחירת מסך',
   displays: 'המסכים',

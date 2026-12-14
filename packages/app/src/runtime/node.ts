@@ -1,3 +1,4 @@
+import { probeTcp } from './io/tcp.ts';
 import { readFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { serve } from '@hono/node-server';
@@ -16,6 +17,7 @@ export function createNodeRuntime() {
   const dispatcher = new Agent({ connect: { rejectUnauthorized: false } });
   const runtime: Runtime = {
     upgradeWebSocket,
+    probeTcp,
     readTextFile,
     // scriptc lowers the direct invocation of node:os.networkInterfaces.
     networkInterfaces: () => networkInterfaces(),

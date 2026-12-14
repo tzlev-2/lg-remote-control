@@ -4,7 +4,7 @@ import { readMessage, type Payload } from 'lg-webos-remote/core';
 import { resolveProxyPath, resolveWebSocketUrl } from './env';
 import { isValidMac } from './network';
 import { t } from './texts';
-import { clearLastTv, fetchTvList, saveLastTv, type Tv } from './tv-list';
+import { clearLastTv, fetchTvList, saveLastTv, type Tv, type Power } from './tv-list';
 import { wakeService } from './wake-service';
 
 /** צעד גדול מזה נבלע במסך. מה שמעבר לו נשלח בתמונה הבאה של הדפדפן, צעד אחד בכל פעם. */
@@ -68,6 +68,7 @@ class RemoteState {
   music = $state(false);
   listFailed = $state(false);
   listReady = $state(false);
+  #stopPower: (() => void) | null = null;
   #aliases = new Map<string, string>();
   selected = $state<Tv | null>(null);
   phase = $state<Phase>('idle');
@@ -111,6 +112,51 @@ class RemoteState {
     }
   }
 
+  watchPower() {
+    this.#stopPower?.();
+    let source: EventSource;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const open = () => {
+      source = new EventSource(resolveProxyPath('/api/tvs/events'));
+      source.addEventListener('power', (event) => {
+        let data: Power & { id: string };
+        try { data = JSON.parse((event as MessageEvent).data); } catch { return; }
+        const { id, ...power } = data;
+        if (!this.tvs.some((tv) => tv.id === id)) {
+          void this.refreshList().catch(() => {});
+          return;
+        }
+        this.tvs = this.tvs.map((tv) => tv.id === id ? { ...tv, power } : tv);
+        if (this.selected?.id !== id) return;
+        const previous = this.selected.power;
+        this.selected = { ...this.selected, power };
+        this.#followPower(power, previous);
+      });
+      source.onerror = () => {
+        if (source.readyState === EventSource.CLOSED && this.tvs.some((tv) => tv.power)) {
+          retry = setTimeout(open, 5000);
+        }
+      };
+    };
+    open();
+    const stop = () => {
+      clearTimeout(retry);
+      source.close();
+      if (this.#stopPower === stop) this.#stopPower = null;
+    };
+    this.#stopPower = stop;
+    return stop;
+  }
+
+  #followPower(power: Power, previous: Power | undefined) {
+    if (previous?.state === power.state) return;
+    if (power.state === 'off' || power.state === 'standby') {
+      if (this.phase !== 'off' && this.phase !== 'waking') this.#reset('off');
+    } else if ((power.state === 'on' || power.state === 'screenOff') && this.phase === 'off') {
+      void this.start();
+    }
+  }
+
   findTv(id: string) {
     const listedId = this.#aliases.get(id) ?? id;
     return this.tvs.find((tv) => tv.id === listedId) ?? this.found.find((tv) => tv.id === id);
@@ -128,6 +174,17 @@ class RemoteState {
         this.selected = listed;
         saveLastTv(listed);
       }
+    }
+    const previousPower = new Map(this.tvs.map((tv) => [tv.id, tv.power]));
+    list.tvs = list.tvs.map((tv) => {
+      const current = previousPower.get(tv.id);
+      return current && tv.power && current.since > tv.power.since ? { ...tv, power: current } : tv;
+    });
+    const refreshed = this.selected && list.tvs.find((tv) => tv.id === this.selected?.id);
+    if (refreshed) {
+      const previous = this.selected?.power;
+      this.selected = refreshed;
+      if (refreshed.power) this.#followPower(refreshed.power, previous);
     }
     this.music = list.music;
     if (JSON.stringify(list.tvs) !== JSON.stringify(this.tvs)) this.tvs = list.tvs;
@@ -151,8 +208,9 @@ class RemoteState {
       this.#reset('idle');
       return;
     }
-    const run = this.#reset('checking');
-    if (isValidMac(tv.mac)) {
+    if (tv.power?.state === 'off' || tv.power?.state === 'standby') { this.#reset('off'); return; }
+    const run = this.#reset(tv.power ? 'connecting' : 'checking');
+    if (!tv.power && isValidMac(tv.mac)) {
       const power = await wakeService.checkPower(tv.ip, tv.mac);
       if (run !== this.#run) return;
       if (power.status === 'offline') {

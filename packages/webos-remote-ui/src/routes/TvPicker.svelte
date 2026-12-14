@@ -51,17 +51,32 @@
   }
 </script>
 
+{#snippet powerDot(tv: Tv, legacyConnected = false, legacyPending = false)}
+  {#if tv.power}
+    <span class="dot" class:connected={tv.power.state === 'on' || tv.power.state === 'screenOff'}
+      class:pending={tv.power.state === 'standby'} role="img" aria-label={t.powerState[tv.power.state]}></span>
+  {:else}
+    <span class="dot" class:connected={legacyConnected} class:pending={legacyPending} aria-hidden="true"></span>
+  {/if}
+{/snippet}
+
 {#snippet devices(title: string, current?: string)}
   <nav class="devices" class:scrollable={!showList} aria-label={title}>
     {#each tvs as tv (tv.id)}
       <button type="button" class="key device" aria-pressed={current === tv.id} onclick={() => choose(tv)}>
+        {@render powerDot(tv)}
         <Icon name={tv.dlnaOnly ? 'music' : 'screen'} size={20} />
         <bdi>{tv.name}</bdi>
+        <span class="device-details">
+          {#if tv.power && !tv.power.paired}<span class="device-status">{t.unpaired}</span>{/if}
+          {#if current === tv.id}
+            <span class="device-status">{status}</span>
+          {:else if tv.dlnaOnly}
+            <span class="device-status">{t.playerOnly}</span>
+          {/if}
+        </span>
         {#if current === tv.id}
-          <span class="device-status">{status}</span>
           <Icon name="check" size={18} />
-        {:else if tv.dlnaOnly}
-          <span class="device-status">{t.playerOnly}</span>
         {/if}
       </button>
     {/each}
@@ -72,7 +87,7 @@
   {#if !showList}
     <button type="button" class="trigger" bind:this={trigger} aria-haspopup="dialog" aria-expanded={pickerOpen} onclick={() => (pickerOpen = true)}>
       {#if target}
-        <span class="dot" class:connected={connection !== null} class:pending={pending} aria-hidden="true"></span>
+        {@render powerDot(target, connection !== null, pending)}
         <bdi>{target.name}</bdi>
         <span class="status" aria-live="polite">{status}</span>
       {:else}
@@ -155,8 +170,9 @@
   }
 
   .dot {
-    flex: 0 0 0.55rem;
-    aspect-ratio: 1;
+    flex: none;
+    inline-size: 0.55rem;
+    block-size: 0.55rem;
     border-radius: 50%;
     background: var(--soft);
   }
@@ -192,9 +208,13 @@
 
   .device {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
     justify-content: stretch;
     text-align: start;
+  }
+
+  .device-details {
+    display: grid;
   }
 
   .device bdi {

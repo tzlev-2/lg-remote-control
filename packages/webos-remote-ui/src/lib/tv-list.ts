@@ -1,7 +1,10 @@
 import { resolveProxyPath } from './env';
 import { normalizeMac } from './network';
 
+export interface Power { state: 'unknown' | 'on' | 'standby' | 'screenOff' | 'off'; since: string; paired: boolean }
+
 export interface Tv {
+  power?: Power;
   id: string;
   name: string;
   ip: string;
@@ -41,7 +44,7 @@ export interface TvList {
 export async function fetchTvList(): Promise<TvList> {
   const response = await fetch(resolveProxyPath('/api/tvs'), { cache: 'no-store' });
   if (!response.ok) throw new Error(`tvs ${response.status}`);
-  type Item = Record<string, string> & { dlnaOnly?: boolean };
+  type Item = Record<string, string> & { dlnaOnly?: boolean; power?: Power };
   const { tvs, found = [], music } = (await response.json()) as { tvs: Item[]; found?: Item[]; music: boolean };
   const read = (item: Item): Tv => ({
     id: item.id,
@@ -49,6 +52,7 @@ export async function fetchTvList(): Promise<TvList> {
     ip: item.ip,
     mac: item['mac-address'] ? normalizeMac(item['mac-address']) : undefined,
     wolBroadcast: item.wol_broadcast?.trim() || undefined,
+    power: item.power,
     dlnaOnly: item.dlnaOnly
   });
   return { music, tvs: tvs.map(read), found: found.map(read) };

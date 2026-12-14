@@ -1,3 +1,5 @@
+import { createPresence } from './presence/io/tracker.ts';
+import { presenceRoutes } from './presence/server/routes.ts';
 import { fileURLToPath } from 'node:url';
 import { join, normalize, resolve, sep } from 'node:path';
 import { watch, type Watcher } from 'dlna.js';
@@ -63,10 +65,11 @@ export interface Parts {
   /** בלי הדלקה מרחוק: null. */
   power: Power | null;
   neighbor?: FindNeighbor;
+  presence?: ReturnType<typeof createPresence>;
 }
 
 /** מחבר את המודולים הפעילים. כל מודול עובד גם כשהאחרים כבויים. */
-export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor }: Parts, runtime: Runtime) {
+export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor, presence }: Parts, runtime: Runtime) {
   const app = new Hono();
   const targets = () => tvTargets(tvs.all(), watcher?.devices.values() ?? []);
   const idOf = (tv: Tv) => tvId(tvs.all(), tv);
@@ -101,7 +104,8 @@ export function createApp({ config, tvs, watcher, power, neighbor = findNeighbor
     await next();
   });
 
-  app.route('/', listTvs(tvs, others, !!watcher, !!relay));
+  app.route('/', presenceRoutes(presence?.all, presence?.subscribe));
+  app.route('/', listTvs(tvs, others, !!watcher, !!relay, presence?.get));
   app.route('/', settings(tvs, neighbor));
   app.use('/ws', async (c, next) => {
     if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') return c.notFound();
@@ -178,10 +182,12 @@ export async function start(runtime: Runtime, config = readConfig(process.env, f
       })
     : null;
 
-  const app = createApp({ config, tvs, watcher, power: config.modules.has('wol') ? { wake, isAwake } : null }, runtime);
+  const presence = createPresence(() => tvs.all(), runtime.probeTcp, runtime.connectTv);
+  const app = createApp({ config, tvs, watcher, power: config.modules.has('wol') ? { wake, isAwake } : null, presence }, runtime);
+  process.once('exit', () => presence.close());
 
   process.on('unhandledRejection', (error) => console.error('שגיאה לא צפויה', error));
 
   console.log(`השרת פועל בפורט ${config.port}. מודולים: ${[...config.modules].join(', ')}`);
-  return { port: config.port, app };
+  return { port: config.port, app, close: () => presence.close() };
 }

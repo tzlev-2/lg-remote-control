@@ -1,3 +1,6 @@
+export type PowerState = 'unknown' | 'on' | 'standby' | 'screenOff' | 'off';
+export interface Power { state: PowerState; since: string; paired: boolean }
+
 export interface PublicTv {
   name: string;
   label?: string;

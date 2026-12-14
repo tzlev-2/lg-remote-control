@@ -1,3 +1,4 @@
+import { probeTcp } from './io/tcp.ts';
 import { networkInterfaces } from 'node:os';
 import { createBunWebSocket } from 'hono/bun';
 import { readTextFile } from './io/read-text-file.ts';
@@ -8,6 +9,7 @@ export function createBunRuntime() {
   const collator = new Intl.Collator('he', { numeric: true });
   const runtime: Runtime = {
     upgradeWebSocket,
+    probeTcp,
     readTextFile,
     networkInterfaces: () => networkInterfaces(),
     compareMediaNames: (left, right) => collator.compare(left, right),

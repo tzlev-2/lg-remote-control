@@ -83,6 +83,7 @@ try {
   tvServer = new WebSocketServer({ server: tvHttps });
   const toasts = [];
   const buttons = [];
+  const powerSubscriptions = new Map();
   tvServer.on('connection', (tv, request) => {
     tv.on('error', () => tv.terminate());
     // The session API connects like a client of the TV: control socket at /, button socket at /pointer.
@@ -92,6 +93,16 @@ try {
         const message = JSON.parse(data.toString());
         if (message.type === 'register') {
           tv.send(JSON.stringify({ id: message.id, type: 'registered', payload: { 'client-key': message.payload['client-key'] } }));
+          return;
+        }
+        if (message.type === 'subscribe' && message.uri.endsWith('/getPowerState')) {
+          powerSubscriptions.set(tv, message.id);
+          tv.once('close', () => powerSubscriptions.delete(tv));
+          tv.send(JSON.stringify({ id: message.id, type: 'response', payload: { subscribed: true, state: 'Active' } }));
+          return;
+        }
+        if (message.type === 'unsubscribe') {
+          powerSubscriptions.delete(tv);
           return;
         }
         if (message.uri.endsWith('getPointerInputSocket')) {
@@ -153,6 +164,40 @@ try {
   assert.equal(tvs.status, 200);
   const tvsBody = await tvs.text();
   assert.match(tvsBody, /Test display/);
+  assert.ok(JSON.parse(tvsBody).tvs.every(tv => tv.power), 'saved TVs expose power');
+  const events = await fetch(`${base}/api/tvs/events`, { signal: AbortSignal.timeout(12_000) });
+  assert.match(events.headers.get('content-type'), /^text\/event-stream/);
+  const reader = events.body.getReader();
+  const decoder = new TextDecoder();
+  const states = new Map();
+  let buffer = '';
+  let sentStandby = false;
+  try {
+    while (states.get('Session display')?.state !== 'standby') {
+      const { done, value } = await reader.read();
+      assert.equal(done, false, 'Power event stream ended');
+      buffer += decoder.decode(value, { stream: true });
+      const frames = buffer.split('\n\n');
+      buffer = frames.pop();
+      for (const frame of frames) {
+        if (!frame.startsWith('event: power\n')) continue;
+        const power = JSON.parse(frame.split('\ndata: ')[1]);
+        states.set(power.id, power);
+      }
+      if (!sentStandby && states.get('Session display')?.state === 'on' && states.get('Test display')?.state === 'off') {
+        assert.equal(states.get('Session display').paired, true);
+        assert.equal(states.get('Test display').paired, false);
+        assert.equal(powerSubscriptions.size, 1, 'Only the paired TV has a power subscription');
+        for (const [socket, id] of powerSubscriptions) {
+          socket.send(JSON.stringify({ id, type: 'response', payload: { state: 'Active Standby' } }));
+        }
+        sentStandby = true;
+      }
+    }
+    assert.ok(sentStandby, 'A paired TV received a live standby update');
+  } finally {
+    await reader.cancel();
+  }
   const request = (path) => fetch(base + path, { signal: AbortSignal.timeout(12_000) });
   if (mediaServer) {
     assert.equal(JSON.parse(tvsBody).music, true, 'DLNA playback must be enabled.');
