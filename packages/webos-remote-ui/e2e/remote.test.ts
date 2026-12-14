@@ -222,8 +222,8 @@ test('מעבר בין מסכים מתנתק מהקודם', async ({ page }) => {
   await connected(page);
 });
 
-test('מסך אפליקציות מציג אייקונים ואת האפליקציה הפעילה, ושולח השקה אחת', async ({ page }) => {
-  await mock(page, { music: false });
+test('מסך אפליקציות מציג נקודות השקה, אייקונים וסימון, ושולח השקה אחת', async ({ page }) => {
+  await mock(page, { music: false, apps: [{ id: 'example.hidden', title: 'Hidden app' }] });
   await page.reload();
   const tab = page.getByRole('button', { name: 'אפליקציות', exact: true });
   await expect(tab).toHaveCount(0);
@@ -236,11 +236,13 @@ test('מסך אפליקציות מציג אייקונים ואת האפליקצ�
   const photos = apps.getByRole('button', { name: 'Photos', exact: true });
   await expect(apps.getByRole('button')).toHaveCount(3);
   await expect(video).toHaveAttribute('aria-current', 'true');
-  await expect(video.locator('img')).toHaveAttribute('src', '/proxy?url=http%3A%2F%2F192.0.2.42%2Ficons%2Fvideo.png');
+  await expect(video.locator('img')).toHaveAttribute('src', '/proxy?url=http%3A%2F%2F192.0.2.42%2Ficons%2Fvideo-large.png');
   await expect.poll(() => video.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await expect(radio.getByText('רדיו', { exact: true })).toHaveAttribute('dir', 'auto');
   await expect(radio.getByText('ר', { exact: true })).toBeVisible();
-  await expect(photos.getByText('P', { exact: true })).toBeVisible();
+  await expect(photos.locator('img')).toHaveAttribute('src', '/proxy?url=http%3A%2F%2F192.0.2.42%2Ficons%2Fphotos.png');
+  expect(await log(page)).toContain('com.webos.applicationManager/listLaunchPoints');
+  expect(await log(page)).not.toContain('com.webos.applicationManager/listApps');
 
   await radio.click();
   const launches = async () => (await log(page)).filter((line) => line.startsWith('system.launcher/launch'));
@@ -252,8 +254,26 @@ test('מסך אפליקציות מציג אייקונים ואת האפליקצ�
   expect(await launches()).toHaveLength(1);
 });
 
+for (const [condition, fixture] of [['נכשלת', { launchPointsFailed: true }], ['מחזירה רשימה ריקה', { launchPoints: [] }]] as const) {
+  test(`מסך האפליקציות טוען listApps כשקריאת נקודות ההשקה ${condition}`, async ({ page }) => {
+    await mock(page, fixture);
+    await living(page).click();
+    await page.getByRole('button', { name: 'אפליקציות', exact: true }).click();
+
+    const apps = page.getByRole('list', { name: 'אפליקציות' });
+    const video = apps.getByRole('button', { name: 'Video', exact: true });
+    await expect(apps.getByRole('button')).toHaveCount(3);
+    await expect(video.locator('img')).toHaveAttribute('src', '/proxy?url=http%3A%2F%2F192.0.2.42%2Ficons%2Fvideo.png');
+    await expect(apps.getByRole('button', { name: 'Photos' }).getByText('P', { exact: true })).toBeVisible();
+    expect((await log(page)).filter((line) => /\/list(LaunchPoints|Apps)$/.test(line))).toEqual([
+      'com.webos.applicationManager/listLaunchPoints',
+      'com.webos.applicationManager/listApps'
+    ]);
+  });
+}
+
 test('מסך אפליקציות מאפשר לנסות שוב ומתאפס במעבר מסך ובהתנתקות', async ({ page }) => {
-  await mock(page, { appsFailed: true });
+  await mock(page, { launchPoints: [], appsFailed: true });
   await living(page).click();
   const tab = page.getByRole('button', { name: 'אפליקציות', exact: true });
   const apps = page.getByRole('list', { name: 'אפליקציות' });

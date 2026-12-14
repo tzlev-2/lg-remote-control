@@ -7,7 +7,14 @@ const initialApps = [
   { id: 'example.radio', title: 'רדיו' },
   { id: 'example.photos', title: 'Photos', icon: 'http://192.0.2.42/icons/broken.png' }
 ];
-const appDefaults = { music: true, apps: initialApps, appsDelay: 0, appsFailed: false, foregroundAppId: 'example.video' };
+const initialLaunchPoints = [
+  { id: 'example.video', lptype: 'bookmark', title: 'Video shortcut', params: { target: 'https://example.com/episode' } },
+  { id: 'example.video', lptype: 'default', title: 'Video', icon: 'http://192.0.2.42/icons/video.png', largeIcon: 'http://192.0.2.42/icons/video-large.png' },
+  { id: 'example.radio', lptype: 'default', title: 'רדיו' },
+  { id: 'example.photos', lptype: 'default', title: 'Photos', icon: 'http://192.0.2.42/icons/photos.png' },
+  { id: 'example.video', lptype: 'default', title: 'Duplicate video' }
+];
+const appDefaults = { music: true, apps: initialApps, appsDelay: 0, appsFailed: false, launchPoints: initialLaunchPoints, launchPointsFailed: false, foregroundAppId: 'example.video' };
 const pagesDefaults = { pages: [{ name: 'Example', url: 'https://example.com/saved' }], pagesFailed: false };
 const screenDefaults = { screenDelay: 0, screenError: '' };
 const tv = { on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false, ...appDefaults, ...pagesDefaults, ...screenDefaults };
@@ -197,6 +204,10 @@ Bun.serve<{ target: string }, never>({
         return reply({ type: 'response', payload: { returnValue: true } });
       }
       if (uri !== 'audio/getVolume') tv.log.push(message.payload?.text ?? message.payload?.message ?? uri);
+      if (uri === 'com.webos.applicationManager/listLaunchPoints') {
+        const payload = tv.launchPointsFailed ? { returnValue: false } : { returnValue: true, launchPoints: tv.launchPoints };
+        return reply({ type: 'response', payload });
+      }
       if (uri === 'com.webos.applicationManager/listApps') {
         const payload = tv.appsFailed ? { returnValue: false } : { returnValue: true, apps: tv.apps };
         const send = () => {
