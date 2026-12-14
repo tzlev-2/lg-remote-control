@@ -28,41 +28,36 @@
     return () => lifetime.abort();
   });
 
-  async function open(url: string) {
-    if (busy) return;
+  function close() {
+    lifetime.abort();
+    onclose();
+  }
+
+  async function open(url: string, title?: string) {
+    const connection = remote.connectionId;
+    if (busy || remote.browserBusy || lifetime.signal.aborted || connection === null) return;
     busy = true;
     error = '';
-    const result = await remote.openPage(url, lifetime.signal);
-    if (lifetime.signal.aborted) return;
+    const result = await remote.openPage(url, lifetime.signal, title ? { kind: 'page', title } : undefined);
+    if (lifetime.signal.aborted || connection !== remote.connectionId) return;
     busy = false;
-    if (result === 'opened') onclose();
+    if (result === 'opened') close();
     else if (result !== 'disconnected' && result !== 'cancelled') error = openErrors[result];
   }
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    void open(address);
-  }
-
-  async function closePage() {
-    if (busy) return;
-    busy = true;
-    error = '';
-    const closed = await remote.closePage();
-    if (lifetime.signal.aborted) return;
-    busy = false;
-    if (closed) onclose();
-    else error = t.actionFailed;
+    void open(address, pages?.find((page) => page.url === address.trim())?.name);
   }
 </script>
 
-<Sheet title={t.openPage} {onclose}>
+<Sheet title={t.openPage} onclose={close} dismissButton>
   <form onsubmit={submit} novalidate>
     <label class="field">
       <span>{t.pageAddress}</span>
       <input type="url" bind:value={address} dir="ltr" autocomplete="off" disabled={busy} />
     </label>
-    <button type="submit" class="key primary" disabled={busy || !address.trim()}>{t.pageOpen}</button>
+    <button type="submit" class="key primary" disabled={busy || remote.browserBusy || !address.trim()}>{t.pageOpen}</button>
   </form>
 
   {#if error}<p role="alert">{error}</p>{/if}
@@ -78,14 +73,11 @@
     {:else}
       <ul>
         {#each pages as page (page)}
-          <li><button type="button" class="key" dir="auto" disabled={busy} onclick={() => open(page.url)}>{page.name}</button></li>
+          <li><button type="button" class="key" dir="auto" disabled={busy || remote.browserBusy} onclick={() => open(page.url, page.name)}>{page.name}</button></li>
         {/each}
       </ul>
     {/if}
   </section>
-
-  <button type="button" class="key" disabled={busy} onclick={closePage}>{t.pageClose}</button>
-  <button type="button" class="key" onclick={onclose}>{t.close}</button>
 </Sheet>
 
 <style>

@@ -9,7 +9,11 @@ import { wakeService } from './wake-service';
 
 /** צעד גדול מזה נבלע במסך. מה שמעבר לו נשלח בתמונה הבאה של הדפדפן, צעד אחד בכל פעם. */
 const MAX_POINTER_STEP = 64;
-const BROWSER_APP_ID = 'com.webos.app.browser';
+export const BROWSER_APP_ID = 'com.webos.app.browser';
+const FOREGROUND_POLL_INTERVAL = 1500;
+const FOREGROUND_LAUNCH_GRACE = 6000;
+
+type OnScreenContent = { kind: 'message' } | { kind: 'page'; title: string };
 
 export type Phase = keyof typeof t.status;
 
@@ -72,6 +76,9 @@ class RemoteState {
   muted = $state(false);
   notice = $state('');
 
+  #onScreen = $state.raw<OnScreenContent | null>(null);
+  #browserBusy = $state(false);
+  #foregroundTimer: ReturnType<typeof setTimeout> | undefined;
   #remote: TvConnection | null = null;
   #connecting: AbortController | null = null;
   #poweringOff: TvConnection | null = null;
@@ -85,6 +92,14 @@ class RemoteState {
 
   get connectionId() {
     return this.phase === 'connected' ? this.#run : null;
+  }
+
+  get onScreen() {
+    return this.#onScreen;
+  }
+
+  get browserBusy() {
+    return this.#browserBusy;
   }
 
   async loadList() {
@@ -242,33 +257,80 @@ class RemoteState {
     return this.#act((remote) => remote.launch(id, params === undefined ? undefined : { params }));
   }
 
-  async openPage(url: string, signal?: AbortSignal): Promise<'opened' | 'invalid' | 'unavailable' | 'failed' | 'disconnected' | 'cancelled'> {
+  async openPage(url: string, signal?: AbortSignal, content?: OnScreenContent): Promise<'opened' | 'invalid' | 'unavailable' | 'failed' | 'disconnected' | 'cancelled'> {
     if (signal?.aborted) return 'cancelled';
     const target = pageUrl(url);
     if (!target) return 'invalid';
     const remote = this.#remote;
     if (!remote || this.phase !== 'connected') return 'disconnected';
+    if (this.#browserBusy) return 'failed';
+    this.#browserBusy = true;
     try {
       const apps = await remote.listApps();
       if (signal?.aborted) return 'cancelled';
       if (remote !== this.#remote) return 'disconnected';
       if (!apps.some((app) => app?.id === BROWSER_APP_ID)) return 'unavailable';
       await remote.launch(BROWSER_APP_ID, { params: { target } });
-      return remote === this.#remote ? 'opened' : 'disconnected';
+      if (remote !== this.#remote) return 'disconnected';
+      // Acknowledged launches still affect this TV if the sheet closed during the command.
+      this.#trackOnScreen(content ?? { kind: 'page', title: new URL(target).hostname });
+      return 'opened';
     } catch {
       return remote === this.#remote ? 'failed' : 'disconnected';
+    } finally {
+      if (remote === this.#remote) this.#browserBusy = false;
     }
   }
 
-  closePage() {
-    return this.#act((remote) => remote.closeApp(BROWSER_APP_ID));
+  async closePage() {
+    const remote = this.#remote;
+    const content = this.#onScreen;
+    if (!remote || this.#browserBusy) return false;
+    this.#browserBusy = true;
+    try {
+      const closed = await this.#act((remote) => remote.closeApp(BROWSER_APP_ID));
+      if (closed && this.#onScreen === content) this.#clearOnScreen();
+      return closed;
+    } finally {
+      if (remote === this.#remote) this.#browserBusy = false;
+    }
   }
 
   async foregroundAppId(): Promise<string | null> {
     const remote = this.#remote;
     if (!remote) return null;
     const { appId } = await remote.foregroundApp();
-    return remote === this.#remote && typeof appId === 'string' && appId ? appId : null;
+    return remote === this.#remote && typeof appId === 'string' ? appId.trim() || null : null;
+  }
+
+  #trackOnScreen(content: OnScreenContent) {
+    this.#clearOnScreen();
+    this.#onScreen = content;
+    let browserSeen = false;
+    const launchDeadline = performance.now() + FOREGROUND_LAUNCH_GRACE;
+
+    const poll = async () => {
+      if (this.#onScreen !== content) return;
+      if (document.visibilityState === 'visible') {
+        // The reply may predate a new launch or a switch to another TV.
+        const appId = await this.foregroundAppId().catch(() => null);
+        if (this.#onScreen !== content) return;
+        // A launch acknowledgment can arrive before the browser reaches the foreground.
+        if (appId === BROWSER_APP_ID) browserSeen = true;
+        else if (appId && (browserSeen || performance.now() >= launchDeadline)) {
+          this.#clearOnScreen();
+          return;
+        }
+      }
+      this.#foregroundTimer = setTimeout(poll, FOREGROUND_POLL_INTERVAL);
+    };
+
+    void poll();
+  }
+
+  #clearOnScreen() {
+    clearTimeout(this.#foregroundTimer);
+    this.#onScreen = null;
   }
 
   /** מזיז את הסמן. הזזות שמגיעות באותה תמונה של הדפדפן נשלחות בהודעה אחת. */
@@ -329,6 +391,8 @@ class RemoteState {
   #reset(phase: Phase): number {
     clearInterval(this.#keepAlive);
     clearTimeout(this.#volumeTimer);
+    this.#clearOnScreen();
+    this.#browserBusy = false;
     this.#clearPointer();
     this.#dispose();
     this.volume = null;

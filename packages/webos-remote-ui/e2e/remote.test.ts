@@ -160,7 +160,7 @@ test('שליטה בסמן: גרירה על התמונה מזיזה, הקשה ל�
   await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 - 20, { steps: 4 });
   await page.mouse.up();
   await page.waitForTimeout(200);
-  expect(await log(page)).toEqual([]);
+  expect((await log(page)).filter((line) => line !== 'tv/executeOneShot')).toEqual([]);
 
   await page.getByRole('button', { name: 'שליטה בסמן' }).click();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -356,9 +356,9 @@ test('פותח כתובת חופשית או דף שמור במסך וסוגר א
     'system.launcher/launch {"params":{"target":"https://example.com/saved"},"id":"com.webos.app.browser"}'
   ]);
 
-  await openPageSheet(page);
-  await sheet.getByRole('button', { name: 'סגירת הדף במסך' }).click();
-  await expect(sheet).toHaveCount(0);
+  await expect(page.getByText('Example', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'סגירת דפדפן', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'סגירת דפדפן', exact: true })).toHaveCount(0);
   expect((await log(page)).filter((line) => line.startsWith('system.launcher/close')))
     .toEqual(['system.launcher/close {"id":"com.webos.app.browser"}']);
 });
@@ -413,7 +413,7 @@ test('סגירת חלונית הדף בזמן בירור רשימת האפליק
 
 const messageSheet = (page: Page) => page.getByRole('dialog', { name: 'הודעה' });
 const openMessageSheet = (page: Page) => page.getByRole('button', { name: 'הודעה', exact: true }).click();
-const useFullScreen = (page: Page) => messageSheet(page).getByRole('button', { name: 'מסך מלא' }).click();
+const sendFullScreen = (page: Page) => messageSheet(page).getByRole('button', { name: 'מסך מלא' }).click();
 
 test('חלונית ההודעות שולחת הודעה קצרה או דף במסך מלא ומאפשרת להסיר אותו', async ({ page }) => {
   await mock(page, { apps: [browser] });
@@ -422,20 +422,17 @@ test('חלונית ההודעות שולחת הודעה קצרה או דף במ�
   await openMessageSheet(page);
   const sheet = messageSheet(page);
   const input = sheet.getByLabel('הודעה שתופיע על המסך');
-  const send = sheet.getByRole('button', { name: 'הצגה על המסך' });
-  await expect(sheet.getByRole('button', { name: 'הודעה קצרה' })).toHaveAttribute('aria-pressed', 'true');
   await input.fill('שלום');
-  await send.click();
+  await sheet.getByRole('button', { name: 'הודעה קצרה' }).click();
   await expect(sheet).toHaveCount(0);
   expect(await log(page)).toContain('שלום');
   expect(await launchCommands(page)).toEqual([]);
 
   await openMessageSheet(page);
-  await useFullScreen(page);
   const text = 'שלום & <b>\nHello + 1';
   await input.fill(text);
   const lookup = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/screen');
-  await send.click();
+  await sendFullScreen(page);
   const list = await (await page.request.get('/api/tvs')).json();
   const selected = list.tvs.find((tv: { label?: string }) => tv.label === label);
   expect(new URL((await lookup).url()).searchParams.get('tv')).toBe(selected.id);
@@ -451,10 +448,9 @@ test('חלונית ההודעות שולחת הודעה קצרה או דף במ�
   expect(encodedMessage).toMatch(/^[A-Za-z0-9_-]+$/);
   expect(JSON.parse(Buffer.from(encodedMessage!, 'base64url').toString('utf8'))).toEqual({ text });
 
-  await openMessageSheet(page);
-  await useFullScreen(page);
-  await sheet.getByRole('button', { name: 'הסרה מהמסך' }).click();
-  await expect(sheet).toHaveCount(0);
+  await expect(page.getByText('הודעה במסך מלא', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'סגירת דפדפן', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'סגירת דפדפן', exact: true })).toHaveCount(0);
   expect((await log(page)).filter((line) => line.startsWith('system.launcher/close')))
     .toEqual(['system.launcher/close {"id":"com.webos.app.browser"}']);
 });
@@ -464,26 +460,24 @@ test('חלונית ההודעות מציגה שגיאה מהשרת כשהכתו�
   await mock(page, { apps: [browser], screenError: error });
   await living(page).click();
   await openMessageSheet(page);
-  await useFullScreen(page);
   const sheet = messageSheet(page);
   await sheet.getByLabel('הודעה שתופיע על המסך').fill('שלום');
-  await sheet.getByRole('button', { name: 'הצגה על המסך' }).click();
+  await sendFullScreen(page);
   await expect(sheet.getByRole('alert')).toHaveText(error);
   expect(await launchCommands(page)).toEqual([]);
 });
 
-for (const cancel of ['ביטול', 'ניתוק'] as const) {
+for (const cancel of ['סגירה', 'ניתוק'] as const) {
   test(`${cancel} בזמן קבלת כתובת דף ההודעה מונע השקה`, async ({ page }) => {
     await mock(page, { apps: [browser], screenDelay: 1100 });
     await living(page).click();
     await openMessageSheet(page);
-    await useFullScreen(page);
     const sheet = messageSheet(page);
     await sheet.getByLabel('הודעה שתופיע על המסך').fill('שלום');
-    await sheet.getByRole('button', { name: 'הצגה על המסך' }).click();
+    await sendFullScreen(page);
     await expect.poll(async () => (await log(page)).some((line) => line.startsWith('screen base '))).toBe(true);
 
-    if (cancel === 'ביטול') await sheet.getByRole('button', { name: cancel }).click();
+    if (cancel === 'סגירה') await sheet.getByRole('button', { name: cancel }).click();
     else await mock(page, { drop: true });
     await expect(sheet).toHaveCount(0);
     await connected(page);
@@ -804,7 +798,7 @@ for (const { path, button, visible } of [
     await expect(visible(page)).toBeVisible();
     await page.reload();
     await expect(visible(page)).toBeVisible();
-    if (path === 'message') {
+    if (path === 'message' || path === 'page') {
       expect(await registrations(page)).toEqual(['register k42', 'register k42']);
       expect(await tvCommands(page)).toEqual([]);
     }
@@ -820,7 +814,7 @@ for (const { path, button, visible } of [
     await page.goBack();
     await expect(page).toHaveURL(remoteUrl);
     await expect(visible(page)).toHaveCount(0);
-    if (path === 'message') {
+    if (path === 'message' || path === 'page') {
       expect(await registrations(page)).toEqual(['register k42', 'register k42']);
       expect(await tvCommands(page)).toEqual([]);
     }

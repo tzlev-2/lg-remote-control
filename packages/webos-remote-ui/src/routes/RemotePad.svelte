@@ -119,7 +119,7 @@
   }
 
   .dpad {
-    --size: min(var(--dpad, 12.25rem), 60vw, 29dvh, max(9rem, 100dvh - var(--footer-height) - 23rem));
+    --size: min(var(--dpad, 12.25rem), 60vw, 29dvh, max(9rem, 100dvh - var(--footer-height) - var(--remote-banner-space, 0px) - 23rem));
     position: relative;
     inline-size: max(var(--size), 9rem);
     aspect-ratio: 1;
