@@ -17,15 +17,21 @@ export function fakeClock() {
   let sleepers: { at: number; done: () => void }[] = [];
   return {
     now: () => now,
+    pending: () => sleepers.length,
     sleep(ms: number, signal?: AbortSignal) {
       return new Promise<void>((resolve) => {
         if (signal?.aborted) return resolve();
-        const sleeper = { at: now + ms, done: resolve };
-        sleepers.push(sleeper);
-        signal?.addEventListener('abort', () => {
-          sleepers = sleepers.filter((item) => item !== sleeper);
+        const done = () => {
+          signal?.removeEventListener('abort', abort);
           resolve();
-        }, { once: true });
+        };
+        const sleeper = { at: now + ms, done };
+        const abort = () => {
+          sleepers = sleepers.filter((item) => item !== sleeper);
+          done();
+        };
+        sleepers.push(sleeper);
+        signal?.addEventListener('abort', abort, { once: true });
       });
     },
     async advance(ms: number) {

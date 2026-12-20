@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Device } from 'dlna.js';
 import { addKey, takeKey } from '../src/remote/core/keys.ts';
 import { fakeNetwork, NAS, settle } from './fake.ts';
+import { replyGate } from './playback-fixture.ts';
 import { createApp, readConfig } from '../src/main.ts';
 import { createBunRuntime } from '../src/runtime/bun.ts';
 import { createNodeRuntime } from '../src/runtime/node.ts';
@@ -64,7 +65,7 @@ async function setup({ on = true, listed = true, modules, maker }: { on?: boolea
   const app = createApp({ config, tvs, watcher, power: config.modules.has('wol') ? power : null, neighbor: async () => ({ 'mac-address': 'AA:BB:CC:00:00:99', wol_broadcast: '10.0.0.255' }) }, createBunRuntime());
   const post = (path: string, body: object, headers = {}) => app.request(path, { method: 'POST', body: JSON.stringify(body), headers });
   const get = async (path: string) => (await app.request(path)).json() as any;
-  return { app, net, power, tvs, tvsFile, post, get };
+  return { app, net, power, tvs, tvsFile, post, get, watcher };
 }
 
 const until = async (check: () => boolean) => {
@@ -275,7 +276,7 @@ test('עריכת רשימת המסכים', async () => {
 });
 
 async function queueFixture(on: boolean) {
-  const { app, post, net, power } = await setup({ on });
+  const { app, post, net, power, watcher } = await setup({ on });
   const path = '/api/players/Salon';
   const edit = (action: string, extra: object = {}) => post(path, { action, server: 'uuid:nas', folder: '0', ...extra });
   const snapshot = async () => {
@@ -288,7 +289,7 @@ async function queueFixture(on: boolean) {
   };
   const keys = async () => (await snapshot()).entries.map((item) => item.key);
   const titles = async () => (await snapshot()).entries.map((entry) => entry.title);
-  return { edit, snapshot, keys, titles, net, power };
+  return { edit, snapshot, keys, titles, net, power, watcher };
 }
 
 test('offline queue edits never wake the TV, and only the latest edit can be undone', async () => {
@@ -372,4 +373,38 @@ test('a second play request keeps playing after the first renderer retry expires
   expect(net.tv.log).not.toContain('stop');
   expect((await edit('stop')).status).toBe(200);
   expect(net.tv.state).toBe('STOPPED');
+});
+
+test('a late Play rejection cannot overwrite a newer request for the same item in SSE', async () => {
+  const { edit, snapshot, net, watcher } = await queueFixture(true);
+  const gate = replyGate();
+  const http = net.ports.http;
+  let dispatched = 0;
+  net.ports.http = async (call) => {
+    const response = await http(call);
+    if (call.headers?.SOAPAction?.endsWith('#Play"') && ++dispatched === 1) await gate.wait();
+    return response;
+  };
+  try {
+    expect((await edit('play', { items: ['i0'] })).status).toBe(200);
+    await until(() => dispatched === 1);
+    expect((await edit('play', { items: ['i0'] })).status).toBe(200);
+    await settle();
+    expect((await snapshot()).stage).toBe('starting');
+    expect(dispatched).toBe(1);
+    gate.respond('failure');
+    await net.clock.advance(3000);
+    expect(dispatched).toBe(2);
+    expect(await snapshot()).toMatchObject({ stage: 'done', phase: 'playing', entries: [{ item: 'i0' }] });
+    expect(net.tv.state).toBe('PLAYING');
+    expect(net.tv.log).not.toContain('stop');
+  } finally {
+    gate.respond('success');
+    await settle();
+    try {
+      await edit('stop');
+    } finally {
+      await watcher?.close();
+    }
+  }
 });

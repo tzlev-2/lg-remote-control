@@ -1,52 +1,9 @@
 import { expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { decideLoad } from '../src/playback/core/actions.ts';
-import { createPlayers } from '../src/playback/io/players.ts';
-import { fakeNetwork, settle, TV } from './fake.ts';
+import { holdCommand, playbackFixture, url } from './playback-fixture.ts';
+import { settle } from './fake.ts';
 
-const url = (song: string) => `http://media.example/${song}.mp3`;
-
-async function renderer() {
-  const net = fakeNetwork();
-  const device = await net.dlna.connect(TV);
-  const commands: string[] = [];
-  const loads = new Map<AbortSignal, string>();
-  const http = net.ports.http;
-  net.ports.http = async (request) => {
-    // Match fetch: an already cancelled request never reaches the renderer.
-    request.signal?.throwIfAborted();
-    const action = /#(\w+)"/.exec(request.headers?.SOAPAction ?? '')?.[1];
-    if (action === 'Play' || action === 'Stop') {
-      // The TV may already show B when a command from A reaches it.
-      const source = request.signal && loads.get(request.signal);
-      commands.push(action + ' ' + (source ?? net.tv.url));
-    }
-    const response = await http(request);
-    if (action === 'SetAVTransportURI' && request.signal) loads.set(request.signal, net.tv.url);
-    return response;
-  };
-  return { ...net, device, commands };
-}
-
-async function setup(count = 1) {
-  const screens = await Promise.all(Array.from({ length: count }, renderer));
-  const watcher = { devices: new Map(), search: async () => {}, close: async () => {} };
-  const players = createPlayers((id) => ({ name: id, ip: screens[+id]!.device.address, udn: id }),
-    watcher, null, (id) => screens[+id]!.device);
-  return screens.map((net, i) => {
-    const session = players.session(String(i))!;
-    function select(song: string) {
-      const decision = decideLoad(
-        { kind: 'load', action: 'play', server: 'nas', folder: '0', item: song, next: false },
-        [{ id: song, parentId: '0', title: song, kind: 'audio',
-          resources: [{ url: url(song), mime: 'audio/mpeg', protocolInfo: 'http-get:*:audio/mpeg:*' }] }],
-        session.player?.state.phase, session.play.stage);
-      if (decision.kind !== 'start') throw new Error('Expected playback');
-      return session.start(decision.items, decision.first);
-    }
-    return { ...net, session, select };
-  });
-}
+const setup = async (count = 1) => (await playbackFixture(count)).screens;
 
 // With equal deadlines, fakeClock delivers the timer registered first.
 for (const [ms, selectionFirst] of [[599, true], [600, true], [600, false], [601, false]] as const) {
@@ -78,7 +35,7 @@ test('replacing two retries, including the same URL, does not delay a different 
   one.tv.refuseOnce = 2;
   const a = one.select('A');
   await settle();
-  const b = one.select('A');
+  const b = one.select('B', 'A');
   await settle();
   expect(await two.select('D')).toMatchObject({ stage: 'done' });
   expect(two.tv.state).toBe('PLAYING');
@@ -89,6 +46,8 @@ test('replacing two retries, including the same URL, does not delay a different 
   expect((await Promise.all([a, b, c])).map(s => s.stage)).toEqual(['cancelled', 'cancelled', 'done']);
   expect(one.commands).toEqual(['A', 'A', 'C'].map((song) => 'Play ' + url(song)));
   expect(two.commands).toEqual(['Play ' + url('D')]);
+  expect(one.events.filter(({ action }) => action === 'Play').map(({ owner, currentUrl }) => [owner, currentUrl]))
+    .toEqual([['A', url('A')], ['B', url('A')], ['C', url('C')]]);
   for (const screen of [one, two]) screen.session.player!.close();
 });
 
@@ -134,30 +93,107 @@ test('only the final selection survives a series of replacements during retries'
   ), { numRuns: 30, examples: [[['A', 'B', 'C']], [['A', 'A']]] });
 });
 
-test.each(['success', 'failure'])('late Set %s cannot issue commands or overwrite the new result', async (outcome) => {
-  const [{ select, tv, commands, session, clock, ports }] = await setup();
-  const gate = Promise.withResolvers<void>();
-  const http = ports.http;
-  ports.http = async (request) => {
-    const answer = await http(request);
-    if (request.body?.includes(url('A'))) {
-      await gate.promise;
-      if (outcome === 'failure') throw new Error('Late failure');
+for (const action of ['SetAVTransportURI', 'Play'] as const) {
+  for (const outcome of ['success', 'failure'] as const) {
+    for (const successors of ['', 'B', 'BC']) {
+      test(`late ${action} ${outcome} with ${successors || 'explicit cancellation'}`, async () => {
+        const [net] = await setup();
+        const { select, tv, session, clock, events } = net;
+        const gate = holdCommand(net, 'A', action);
+        const pending = [select('A', 'same')];
+        try {
+          await settle();
+          expect(gate.reached()).toBe(true);
+          if (!successors) session.cancel();
+          for (const owner of successors) {
+            pending.push(select(owner, 'same'));
+            await settle();
+          }
+          expect(events.map(({ action }) => action))
+            .toEqual(action === 'Play' ? ['SetAVTransportURI', 'Play'] : ['SetAVTransportURI']);
+          gate.respond(outcome);
+          await clock.advance(3000);
+          const expected = [...successors].map((_, i) => i === successors.length - 1 ? 'done' : 'cancelled');
+          expect((await Promise.all(pending)).map(({ stage }) => stage)).toEqual(['cancelled', ...expected]);
+          const last = successors.at(-1);
+          const continuation = last ? [['SetAVTransportURI', last], ['Play', last]] : [['Stop', 'A']];
+          expect(events.map(({ action, owner }) => [action, owner])).toEqual([
+            ['SetAVTransportURI', 'A'], ...(action === 'Play' ? [['Play', 'A']] : []), ...continuation
+          ]);
+          expect(tv).toMatchObject({ state: last ? 'PLAYING' : 'STOPPED', url: url('same') });
+          expect(session.view()).toMatchObject(last
+            ? { stage: 'done', phase: 'playing', entries: [{ title: last }], error: undefined }
+            : { stage: 'cancelled', phase: 'idle' });
+        } finally {
+          gate.respond('failure');
+          session.close();
+          await clock.advance(3000);
+          expect(clock.pending()).toBe(0);
+        }
+      });
     }
-    return answer;
-  };
-  const a = select('A');
-  await settle();
-  expect(tv.log).toEqual(['set ' + url('A')]);
-  const b = select('B');
-  await settle();
-  expect(tv.log).toEqual(['set ' + url('A')]);
-  gate.resolve();
-  await clock.advance(2000);
-  expect((await a).stage).toBe('cancelled');
-  expect((await b).stage).toBe('done');
-  expect(commands).toEqual(['Play ' + url('B')]);
-  expect(tv).toMatchObject({ state: 'PLAYING', url: url('B') });
-  expect(session.view()).toMatchObject({ stage: 'done', phase: 'playing', error: undefined });
-  session.player!.close();
+  }
+}
+
+test('replacement waits for an already dispatched explicit Stop on the same renderer', async () => {
+  const [one, two] = await setup(2);
+  const play = holdCommand(one, 'A', 'Play');
+  const stop = holdCommand(one, 'A', 'Stop');
+  try {
+    const a = one.select('A');
+    await settle();
+    expect(play.reached()).toBe(true);
+    one.session.cancel();
+    play.respond('success');
+    await settle();
+    expect(stop.reached()).toBe(true);
+    const b = one.select('B');
+    await settle();
+    expect(one.events.map(({ action, owner }) => [action, owner])).toEqual([
+      ['SetAVTransportURI', 'A'], ['Play', 'A'], ['Stop', 'A']
+    ]);
+    expect(await two.select('D')).toMatchObject({ stage: 'done' });
+    expect(two.tv.state).toBe('PLAYING');
+    stop.respond('success');
+    await one.clock.advance(3000);
+    expect((await Promise.all([a, b])).map(({ stage }) => stage)).toEqual(['cancelled', 'done']);
+    expect(one.tv).toMatchObject({ state: 'PLAYING', url: url('B') });
+    expect(one.session.view()).toMatchObject({ stage: 'done', phase: 'playing', entries: [{ title: 'B' }] });
+  } finally {
+    play.respond('failure');
+    stop.respond('failure');
+    for (const screen of [one, two]) {
+      screen.session.close();
+      await screen.clock.advance(0);
+      expect(screen.clock.pending()).toBe(0);
+    }
+  }
+});
+
+test('a dispatched Play with no reply keeps its replacement pending only on that renderer', async () => {
+  const [one, two] = await setup(2);
+  const gate = holdCommand(one, 'A', 'Play');
+  try {
+    let aSettled = false;
+    let bSettled = false;
+    const a = one.select('A').finally(() => { aSettled = true; });
+    await settle();
+    expect(gate.reached()).toBe(true);
+    const b = one.select('B').finally(() => { bSettled = true; });
+    await one.clock.advance(60_000);
+    expect([aSettled, bSettled]).toEqual([false, false]);
+    expect(one.events.filter(({ action }) => action === 'Play').map(({ owner }) => owner)).toEqual(['A']);
+    expect(await two.select('D')).toMatchObject({ stage: 'done' });
+    gate.respond('failure');
+    await one.clock.advance(3000);
+    expect((await Promise.all([a, b])).map(({ stage }) => stage)).toEqual(['cancelled', 'done']);
+    expect(one.tv.url).toBe(url('B'));
+  } finally {
+    gate.respond('failure');
+    for (const screen of [one, two]) {
+      screen.session.close();
+      await screen.clock.advance(0);
+      expect(screen.clock.pending()).toBe(0);
+    }
+  }
 });
