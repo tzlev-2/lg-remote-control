@@ -14,6 +14,6 @@ export function playerView(play: PlayState, error?: string, state?: PlayerState)
     current: state?.current ?? null,
     position: state?.position ?? 0,
     duration: state?.duration,
-    entries: state?.entries.map(({ key, track }) => ({ key, title: track.title, artist: track.artist, art: track.art, duration: track.duration })) ?? []
+    entries: state?.entries.map(({ key, track }) => ({ key, server: track.server, item: track.item, title: track.title, artist: track.artist, art: track.art, duration: track.duration })) ?? []
   };
 }

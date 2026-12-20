@@ -3,6 +3,7 @@
   import { navigating, page } from '$app/state';
   import '../app.css';
   import '$lib/install.svelte';
+  import { t } from '$lib/texts';
   import { music } from '$lib/music.svelte';
   import { remote } from '$lib/remote.svelte';
   import { goToTv, updateTvId } from '$lib/ui-navigation';
@@ -70,6 +71,7 @@
   });
 
   onMount(() => {
+    try { remote.setTheme(localStorage.getItem('webos-remote-ui:theme') ?? 'auto'); } catch { /* Follow the device. */ }
     void remote.loadList();
     const stopPower = remote.watchPower();
     return () => {
@@ -88,9 +90,15 @@
 <div style:--footer-height={tabs.length || showPlayer ? `${footerHeight}px` : 'env(safe-area-inset-bottom)'}>
   {@render children()}
 
-  <div class="dock" class:docked={tabs.length || showPlayer}>
+  <div class="dock" class:docked={tabs.length || showPlayer} class:split={tabs.length && showPlayer}>
     <div class="notice" role="status">
-      {#if remote.notice}<p>{remote.notice}</p>{/if}
+      {#if remote.notice}
+        <p><span>{remote.notice}</span>
+          {#if remote.undo}
+            <button type="button" onclick={() => { const undo = remote.undo; remote.clearNotice(); undo?.(); }}>{t.undo}</button>
+          {/if}
+        </p>
+      {/if}
     </div>
 
     {#if tabs.length || showPlayer}
@@ -126,6 +134,15 @@
     pointer-events: auto;
   }
 
+  @media (min-width: 39rem) and (max-width: 59.99rem) and (orientation: landscape) {
+    .dock.split { inline-size: min(100% - 2 * max(env(safe-area-inset-right), env(safe-area-inset-left)), 49rem); }
+    .split .footer {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: center;
+    }
+  }
+
   .notice {
     position: absolute;
     inset-block-end: calc(0.75rem + env(safe-area-inset-bottom));
@@ -140,9 +157,25 @@
 
   .notice p {
     margin: 0;
-    padding: 0.75rem 1.1rem;
-    border-radius: 0.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-block-size: 3rem;
+    max-inline-size: 100%;
+    padding: 0.3rem 1rem;
+    border-radius: 0.95rem;
     background: var(--ink);
     color: var(--bg);
+    box-shadow: 0 5px 20px #06141f26;
+  }
+  .notice p span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .notice p:has(button) { inline-size: 100%; }
+  .notice button {
+    pointer-events: auto;
+    min-block-size: 44px;
+    background: transparent;
+    font-weight: 700;
+    color: light-dark(#8ce4df, #00656c);
   }
 </style>

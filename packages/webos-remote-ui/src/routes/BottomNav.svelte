@@ -23,8 +23,8 @@
     <button type="button" aria-pressed={tab === current}
       aria-label={tab === 'queue' && queueCount ? t.queueWithCount(queueCount) : undefined}
       onclick={() => onnavigate(tab)}>
-      <Icon name={items[tab].icon} size={20} />
-      <span>{items[tab].label}{#if tab === 'queue' && queueCount}<span class="count">{queueCount}</span>{/if}</span>
+      <span class="icon"><Icon name={items[tab].icon} size={20} />{#if tab === 'queue' && queueCount}<span class="count">{queueCount}</span>{/if}</span>
+      <span>{items[tab].label}</span>
     </button>
   {/each}
 </nav>
@@ -53,20 +53,24 @@
     overflow-wrap: anywhere;
   }
 
+  .icon { display: grid; place-items: center; position: relative; inline-size: 3.2rem; block-size: 1.75rem; border-radius: 1rem; }
+  button[aria-pressed='true'] .icon { background: var(--key-down); }
   button[aria-pressed='true'] {
-    background: var(--key-down);
     color: var(--accent);
     font-weight: 650;
   }
 
   .count {
-    display: inline-block;
+    position: absolute;
+    left: -.35rem;
+    top: -.1rem;
+    font-size: .77rem;
     min-inline-size: 1rem;
     margin-inline-start: 0.2rem;
     padding-inline: 0.25rem;
     border-radius: 1rem;
-    background: var(--key-down);
-    color: var(--ink);
+    background: var(--accent);
+    color: var(--accent-ink);
     font-variant-numeric: tabular-nums;
   }
 

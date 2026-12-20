@@ -5,6 +5,8 @@ import type { Power } from '../../power/index.ts';
 import type { Tv } from '../../tvs/index.ts';
 import { initialPlay, type PlayState } from '../core/play-on-tv.ts';
 import { playerView } from '../core/view.ts';
+import type { LibraryItem } from '../core/actions.ts';
+import { PlaybackQueue, prepareTracks, type Track } from './queue.ts';
 import { playOnTv } from './play-on-tv.ts';
 
 type FindDevice = (id: string) => Device | undefined;
@@ -16,6 +18,15 @@ const FIND_TIMEOUT = 45_000;
 class Session {
   play: PlayState = initialPlay;
   player?: Player;
+  readonly queue = new PlaybackQueue(() => this.player, () => this.#changed());
+  #pending: Promise<void> = Promise.resolve();
+
+  /** Keep a multi-step edit and its undo receipt together across clients. */
+  edit<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.#pending.then(task);
+    this.#pending = result.then(() => {}, () => {});
+    return result;
+  }
   error?: string;
   #stop?: AbortController;
   #listeners = new Set<() => void>();
@@ -23,7 +34,7 @@ class Session {
   constructor(readonly tv: Tv, private watcher: Watcher, private power: Power | null, private findDevice: FindDevice) {}
 
   view() {
-    return playerView(this.play, this.error, this.player?.state);
+    return playerView(this.play, this.error, this.queue.state);
   }
 
   subscribe(listener: () => void) {
@@ -45,8 +56,9 @@ class Session {
   }
 
   /** מנגן, ומדליק את המסך קודם אם צריך. */
-  async start(items: MediaItem[], first: number): Promise<PlayState> {
+  async start(items: Track[], first: number): Promise<PlayState> {
     this.cancel();
+    this.queue.invalidate();
     const stop = (this.#stop = new AbortController());
     this.error = undefined;
     const { tv, power } = this;
@@ -67,7 +79,9 @@ class Session {
             case 'play':
               try {
                 const player = this.#playerFor(device!);
-                await player.play(items, first);
+                const prepared = await prepareTracks(player, items);
+                if (signal.aborted) return false;
+                await player.play(prepared, first);
                 // בוטל בזמן שהניגון התחיל.
                 if (signal.aborted) await player.stop();
                 return true;
@@ -103,7 +117,8 @@ class Session {
     if (this.player?.device === device) return this.player;
     this.player?.close();
     this.player = device.queue();
-    this.player.subscribe((_, error) => {
+    this.player.subscribe((state, error) => {
+      if (state.phase !== 'idle') this.queue.started();
       this.error = error ? (error instanceof Error ? error.message : String(error)) : undefined;
       this.#changed();
     });
@@ -114,12 +129,12 @@ class Session {
 export function createPlayers(findTv: (id: string) => Tv | undefined, watcher: Watcher, power: Power | null, findDevice: FindDevice) {
   const sessions = new Map<string, Session>();
 
-  async function listPlayable(serverId: string, folder: string): Promise<MediaItem[]> {
+  async function listPlayable(serverId: string, folder: string): Promise<LibraryItem[]> {
     const server = findDevice(serverId);
     if (!server?.isServer) throw new DlnaError('שרת המדיה לא זמין כרגע.');
     const items: MediaItem[] = [];
     for await (const item of server.browse(folder)) items.push(item);
-    return items.filter(isPlayable);
+    return items.filter(isPlayable).map((track) => ({ ...track, server: server.id, item: track.id }));
   }
 
   function session(id: string): Session | undefined {

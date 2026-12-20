@@ -39,7 +39,7 @@ test('direct entry, reload, history and playback keep opaque IDs', async ({ page
   await expect.poll(async () => (await (await page.request.get('/mock')).json()).log).toContain('uuid:kodi play s0');
   const add = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('/api/players/'));
   await page.getByRole('button', { name: 'הוספה לתור: לכה דודי' }).click();
-  expect((await add).postDataJSON()).toMatchObject({ action: 'add', server: 'uuid:server', folder: second, item: 's0' });
+  expect((await add).postDataJSON()).toMatchObject({ action: 'enqueue', server: 'uuid:server', folder: second, item: 's0' });
   await page.getByRole('button', { name: 'נקודות' }).click();
   await expect(page).toHaveURL(`${path}/~..`);
   await page.reload();

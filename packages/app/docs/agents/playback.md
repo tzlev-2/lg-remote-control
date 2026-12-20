@@ -61,30 +61,32 @@ P '{"action":"play","server":"'"$SERVER"'","folder":"'"$FOLDER"'"}'
 <!-- generated:actions:playerAction -->
 | `action` | Fields | Answer adds | What it does |
 |---|---|---|---|
-| `play` | `server` (string)<br>`folder` (string)<br>`item` (string, optional) |  | Play a folder on the TV, replacing the queue. With `item`, playback starts from that item and the rest of the folder follows. Answers at once; turning the TV on and starting can take a minute, so follow the progress in the player events. The server turns the TV on by itself when it can. |
+| `play` | `server` (string)<br>`folder` (string)<br>`item` (string, optional)<br>`items` (array of string, optional)<br>`expectedKeys` (array of integer, optional) |  | Play a folder on the TV, replacing the queue. With `item`, playback starts from that item and the rest of the folder follows. Answers at once; turning the TV on and starting can take a minute, so follow the progress in the player events. The server turns the TV on by itself when it can. |
 | `add` | `server` (string)<br>`folder` (string)<br>`item` (string, optional)<br>`next` (boolean, optional) |  | Add a folder, or one item, to the queue. With `item`, only that item is added. When nothing is playing, this starts playback like `play`. |
+| `enqueue` | `server` (string)<br>`folder` (string)<br>`item` (string, optional)<br>`items` (array of string, optional) | `token`, `position` | Append without waking the TV or starting playback, even with no renderer connected. Use item for a single entry or items for a filtered selection. The position is one-based. The queue lives in the server session. |
+| `undo` | `token` (string) |  | Undo the latest enqueue or remove on this TV within 30 seconds. Restores queue order, without restarting playback. |
 | `cancel` |  |  | Stop a start that is still in progress (turning on, finding the player). |
 | `pause` |  |  | Pause. |
 | `resume` |  |  | Resume after pause. |
 | `stop` |  |  | Stop playback. The queue stays. |
 | `next` |  |  | Skip to the next entry. |
 | `previous` |  |  | Go back to the previous entry. |
-| `clear` |  |  | Empty the queue. |
+| `clear` | `expectedKeys` (array of integer, optional) |  | Stop playback and empty the queue. |
 | `seek` | `seconds` (number, at least 0) |  | Jump to a time in the current entry. |
 | `jump` | `key` (number) |  | Play a queue entry now. |
-| `remove` | `key` (number) |  | Remove an entry from the queue. |
+| `remove` | `key` (number) | `token` | Remove an entry from the queue. |
 | `move` | `key` (number)<br>`to` (number) |  | Move a queue entry to another position. |
 <!-- /generated -->
 
-Actions other than `play`, `add` and `cancel` answer 409 when nothing is playing.
+Use `enqueue` to build or edit a stopped queue without switching on the display. Start it with `jump` and an entry key. Use `items` on `play` or `enqueue` to restrict the action to the matching IDs. Refresh the queue before retrying a conflict (409).
 
 <!-- generated:errors:playerAction -->
 | Status | When |
 |---|---|
-| 200 | Accepted. For `play` and `add`, the start goes on in the background. |
+| 200 | Accepted. Follow the events for playback progress. |
 | 400 | Unknown action or a missing field. |
 | 404 | No TV with this id, or nothing playable in the folder or item. |
-| 409 | Nothing is playing, so there is nothing to control. |
+| 409 | No applicable player, playback is starting, or the queue or undo token is stale. |
 | 500 | The media server or the player on the TV failed. |
 <!-- /generated -->
 

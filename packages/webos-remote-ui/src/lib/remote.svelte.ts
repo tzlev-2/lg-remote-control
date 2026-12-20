@@ -63,6 +63,8 @@ const proxySocket = browserWebSocket({
   readyMessage: (text) => readMessage(text)?.type === 'proxy_connected'
 });
 
+const motion = () => ({ dx: 0, dy: 0, sx: 0, sy: 0 });
+
 class RemoteState {
   tvs = $state<Tv[]>([]);
   found = $state<Tv[]>([]);
@@ -76,7 +78,17 @@ class RemoteState {
   errorText = $state('');
   volume = $state<number | null>(null);
   muted = $state(false);
+  theme = $state('auto');
+
+  setTheme(value: string) {
+    this.theme = value === 'dark' || value === 'light' ? value : 'auto';
+    document.documentElement.dataset.theme = this.theme;
+    try { localStorage.setItem('webos-remote-ui:theme', this.theme); } catch { /* Private mode. */ }
+  }
+
   notice = $state('');
+  undo = $state<(() => void) | undefined>();
+  canWake = $derived(!!this.selected && !this.selected.dlnaOnly && isValidMac(this.selected.mac));
 
   #onScreen = $state.raw<OnScreenContent | null>(null);
   #browserBusy = $state(false);
@@ -84,7 +96,9 @@ class RemoteState {
   #remote: TvConnection | null = null;
   #connecting: AbortController | null = null;
   #poweringOff: TvConnection | null = null;
-  #pending = { dx: 0, dy: 0, sx: 0, sy: 0 };
+  #pending = motion();
+  #clicks: ReturnType<typeof motion>[] = [];
+  #sending = false;
   #pointerFrame = 0;
   /** עולה בכל התחלה חדשה; תוצאה של ניסיון ישן נזרקת. */
   #run = $state(0);
@@ -185,6 +199,7 @@ class RemoteState {
 
   select(tv: Tv) {
     if (this.selected?.id === tv.id && this.selected.ip === tv.ip && (this.phase === 'connected' || this.phase === 'waking')) return;
+    this.clearNotice();
     this.selected = tv;
     saveLastTv(tv);
     void this.start();
@@ -394,12 +409,11 @@ class RemoteState {
     this.#schedulePointer();
   }
 
-  /** לוחץ במקום שבו הסמן נמצא, אחרי כל ההזזות שעוד לא נשלחו: צעד בכל תמונה, כמו בגרירה. */
-  async click() {
-    cancelAnimationFrame(this.#pointerFrame);
-    this.#pointerFrame = 0;
-    while (this.#flushPointer()) await new Promise((resolve) => requestAnimationFrame(resolve));
-    return this.#act((remote) => remote.click());
+  // A tap seals all earlier motion. Later drags cannot move ahead of that tap.
+  click() {
+    this.#clicks.push(this.#pending);
+    this.#pending = motion();
+    this.#schedulePointer();
   }
 
   /** כתובת של צילום מסך עדכני. נזרקת שגיאה אם המסך לא החזיר תמונה. */
@@ -422,6 +436,7 @@ class RemoteState {
   }
 
   deselect() {
+    this.clearNotice();
     this.selected = null;
     this.#reset('idle');
   }
@@ -430,10 +445,17 @@ class RemoteState {
     this.#reset('idle');
   }
 
-  notify(text: string) {
-    this.notice = text;
+  clearNotice() {
     clearTimeout(this.#noticeTimer);
-    this.#noticeTimer = setTimeout(() => (this.notice = ''), 4000);
+    this.notice = '';
+    this.undo = undefined;
+  }
+
+  notify(text: string, undo?: () => void) {
+    this.clearNotice();
+    this.notice = text;
+    this.undo = undo;
+    this.#noticeTimer = setTimeout(() => this.clearNotice(), undo ? 6500 : 4000);
   }
 
   #reset(phase: Phase): number {
@@ -441,7 +463,7 @@ class RemoteState {
     clearTimeout(this.#volumeTimer);
     this.#clearOnScreen();
     this.#browserBusy = false;
-    this.#clearPointer();
+    this.clearPointer();
     this.#dispose();
     this.volume = null;
     this.muted = false;
@@ -499,30 +521,53 @@ class RemoteState {
   }
 
   #schedulePointer() {
-    this.#pointerFrame ||= requestAnimationFrame(() => {
+    if (this.#sending || this.#pointerFrame) return;
+    this.#pointerFrame = requestAnimationFrame(() => {
       this.#pointerFrame = 0;
-      if (this.#flushPointer()) this.#schedulePointer();
+      void this.#flushPointer();
     });
   }
 
-  /** שולח צעד אחד ממה שהצטבר, ומחזיר אם נשאר צעד שלם לתמונה הבאה. השבר נשמר להזזה הבאה. */
-  #flushPointer(): boolean {
-    const pending = this.#pending;
+  async #flushPointer() {
+    const clicks = this.#clicks;
+    const pending = clicks[0] ?? this.#pending;
     const take = (value: number) => Math.max(-MAX_POINTER_STEP, Math.min(MAX_POINTER_STEP, Math.trunc(value)));
     const [dx, dy, sx, sy] = [take(pending.dx), take(pending.dy), take(pending.sx), take(pending.sy)];
     pending.dx -= dx;
     pending.dy -= dy;
     pending.sx -= sx;
     pending.sy -= sy;
-    if (dx || dy) void this.#act((remote) => remote.move(dx, dy));
-    if (sx || sy) void this.#act((remote) => remote.scroll(sx, sy));
-    return [pending.dx, pending.dy, pending.sx, pending.sy].some((value) => Math.abs(value) >= 1);
+    const more = () => Object.values(pending).some((value) => Math.abs(value) >= 1);
+    this.#sending = true;
+    try {
+      if ((dx || dy) && !await this.#act((remote) => remote.move(dx, dy))) {
+        if (clicks === this.#clicks) this.clearPointer();
+        return;
+      }
+      if (clicks !== this.#clicks) return;
+      if ((sx || sy) && !await this.#act((remote) => remote.scroll(sx, sy))) {
+        if (clicks === this.#clicks) this.clearPointer();
+        return;
+      }
+      if (clicks !== this.#clicks) return;
+      if (clicks[0] === pending && !more()) {
+        clicks.shift();
+        await this.#act((remote) => remote.click());
+      }
+    } finally {
+      if (clicks === this.#clicks) {
+        this.#sending = false;
+        if (clicks.length || Object.values(this.#pending).some((value) => Math.abs(value) >= 1)) this.#schedulePointer();
+      }
+    }
   }
 
-  #clearPointer() {
+  clearPointer() {
     cancelAnimationFrame(this.#pointerFrame);
     this.#pointerFrame = 0;
-    this.#pending = { dx: 0, dy: 0, sx: 0, sy: 0 };
+    this.#sending = false;
+    this.#clicks = [];
+    this.#pending = motion();
   }
 
   async #act(action: (remote: TvConnection) => Promise<unknown>): Promise<boolean> {

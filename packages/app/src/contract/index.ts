@@ -25,7 +25,7 @@ export interface PlayerView {
   current: number | null;
   position: number;
   duration?: number;
-  entries: { key: number; title?: string; artist?: string; art?: string; duration?: number }[];
+  entries: { key: number; server?: string; item?: string; title?: string; artist?: string; art?: string; duration?: number }[];
 }
 
 export * from './openapi.ts';

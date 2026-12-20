@@ -15,6 +15,8 @@
   import OnScreenBanner from './OnScreenBanner.svelte';
   import PageSheet from './PageSheet.svelte';
   import PowerOffSheet from './PowerOffSheet.svelte';
+  import { music } from '$lib/music.svelte';
+  import PlaybackSheet from './PlaybackSheet.svelte';
   import QueueView from './QueueView.svelte';
   import RemotePad from './RemotePad.svelte';
   import RemoteTools from './RemoteTools.svelte';
@@ -107,11 +109,11 @@
   }
 </script>
 
-<main class:wide={tab === 'remote' && connected && showScreen} class:with-banner={showBanner}
+<main class:wide={tab === 'remote' && connected && showScreen} class:with-banner={showBanner} class:with-undo={remote.undo && (tab === 'music' || tab === 'queue')}
   style:--banner-height={`${bannerHeight}px`}>
   <header>
     <h1>{t.title}</h1>
-    <TvPicker {target} {selected} {connection} showList={!tvId} onpick={choose}
+    <TvPicker onback={showScreen && connected ? closeActivity : undefined} {target} {selected} {connection} showList={!tvId} onpick={choose}
       onsettings={() => void openChild(settingsPath())} ondisconnect={disconnect} onpower={openPower} />
   </header>
 
@@ -128,7 +130,7 @@
   {:else if unavailable}
     <StatusCard message={t.viewUnavailable} showList />
   {:else if tab === 'music'}
-    <MediaBrowser />
+    {#key selected?.id}<MediaBrowser />{/key}
   {:else if tab === 'queue'}
     <QueueView />
   {:else if tab === 'apps' && connected}
@@ -138,23 +140,26 @@
   {:else if tab === 'remote' && connected}
     {#if showScreen}
       <div class="screen">
-        <button type="button" class="screen-back key" onclick={closeActivity}>{t.backToRemote}</button>
-        <ScreenView />
+        {#key connection}<ScreenView />{/key}
         <div class="mobile-pad"><RemotePad onpower={openPower} compact /></div>
       </div>
     {/if}
     <div class="controls" class:screen-controls={showScreen}>
-      <RemotePad onpower={openPower} />
+      {#key connection}<RemotePad onpower={openPower} />{/key}
       <RemoteTools {showScreen}
         onscreen={() => showScreen ? closeActivity() : openActivity('screen')}
         onkeyboard={() => openActivity('keyboard')}
         onmessage={() => openActivity('message')}
         onpage={() => openActivity('page')} />
     </div>
-  {:else if tvId || !remote.tvs.length || remote.listFailed}
+  {:else if tvId}
     <StatusCard />
   {/if}
 </main>
+
+{#if selected && (tab === 'music' || tab === 'queue') && music.prompt}
+  <PlaybackSheet name={selected.name} />
+{/if}
 
 {#if connection !== null && powerConnection === connection}
   {#key connection}<PowerOffSheet name={selected?.name} onclose={closePower} />{/key}
@@ -186,6 +191,8 @@
     padding-inline: max(1rem, env(safe-area-inset-right), env(safe-area-inset-left));
   }
 
+  main.with-undo { padding-block-end: calc(4.5rem + var(--footer-height)); }
+
   main.with-banner {
     --remote-banner-space: calc(var(--banner-height) + var(--shell-gap));
   }
@@ -210,8 +217,20 @@
     gap: 0.5rem;
   }
 
-  .wide {
-    --dpad: 11.5rem;
+  main.wide { --shell-gap: .5rem; }
+  main:has(> .controls):not(.wide) {
+    align-content: stretch;
+    grid-template-rows: auto;
+    padding-block-end: max(calc(.75rem + var(--footer-height)), calc(8rem + env(safe-area-inset-bottom)));
+  }
+  main:has(> .controls):not(.wide) > :not(.controls) { align-self: start; }
+  main:has(> .controls):not(.wide) > .controls {
+    min-block-size: calc(100dvh - 12.25rem - var(--remote-banner-space, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    align-content: center;
+  }
+  @media (max-height: 42rem) {
+    main { --shell-gap: .4rem; padding-block-start: calc(.4rem + env(safe-area-inset-top)); }
+    main:has(> .controls):not(.wide) > .controls { min-block-size: auto; gap: .45rem; align-self: start; }
   }
 
   .screen {
@@ -222,11 +241,16 @@
 
   .controls {
     display: grid;
+    align-content: start;
     gap: 0.75rem;
   }
 
   .screen-controls { display: none; }
-  .screen-back { justify-self: start; min-block-size: 2.5rem; }
+
+  @media (min-width: 39rem) and (max-width: 59.99rem) and (orientation: landscape) {
+    main.wide { inline-size: min(100%, 52rem); }
+    .screen { grid-template-columns: minmax(0, 1fr) 19.5rem; align-items: center; }
+  }
 
   @media (min-width: 60rem) {
     .screen-controls { display: grid; }
@@ -238,7 +262,6 @@
     }
 
     main.wide {
-      --dpad: 15.5rem;
       grid-template-columns: minmax(0, 1fr) 25rem;
       inline-size: min(100%, 76rem);
       gap: 1.25rem;

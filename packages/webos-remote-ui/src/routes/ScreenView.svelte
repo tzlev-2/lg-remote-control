@@ -2,6 +2,8 @@
   import { remote } from '$lib/remote.svelte';
   import { t } from '$lib/texts';
 
+  import Icon from './Icon.svelte';
+
   const PAUSE = 700;
   /** בשליטה בסמן: כ־4–5 תמונות בשנייה, כדי לראות את תוצאת ההזזה. */
   const POINTER_PAUSE = 200;
@@ -18,7 +20,7 @@
   let failed = $state(false);
   let pointing = $state(false);
   let figure: HTMLElement;
-  let drag: { id: number; x: number; y: number; moved: number; at: number } | null = null;
+  let drag: { id: number; x: number; y: number; moved: boolean; at: number } | null = null;
 
   function load(src: string) {
     return new Promise<void>((resolve, reject) => {
@@ -65,31 +67,36 @@
       remote.scroll(event.deltaX * unit * WHEEL_SCALE, event.deltaY * unit * WHEEL_SCALE);
     };
     figure.addEventListener('wheel', wheel, { passive: false });
-    return () => figure.removeEventListener('wheel', wheel);
+    return () => {
+      figure.removeEventListener('wheel', wheel);
+      remote.clearPointer();
+    };
   });
 
   function down(event: PointerEvent) {
-    if (!pointing || drag || !event.isPrimary) return;
+    if (!pointing || drag || !event.isPrimary || event.button !== 0) return;
     figure.setPointerCapture(event.pointerId);
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: 0, at: event.timeStamp };
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, at: event.timeStamp };
   }
 
   function move(event: PointerEvent) {
     if (drag?.id !== event.pointerId) return;
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < TAP_SLOP) return;
     drag.x = event.clientX;
     drag.y = event.clientY;
-    drag.moved += Math.abs(dx) + Math.abs(dy);
+    drag.moved = true;
     const scale = TV_WIDTH / figure.clientWidth;
     remote.move(dx * scale, dy * scale);
   }
 
   function up(event: PointerEvent) {
     if (drag?.id !== event.pointerId) return;
-    const tap = drag.moved < TAP_SLOP && event.timeStamp - drag.at < TAP_MS;
+    move(event);
+    const tap = !drag.moved && event.timeStamp - drag.at < TAP_MS;
     drag = null;
-    if (tap) void remote.click();
+    if (tap) remote.click();
   }
 
   function cancel(event: PointerEvent) {
@@ -101,6 +108,7 @@
   <figure
     bind:this={figure}
     class:pointing
+    aria-describedby="pointer-help"
     onpointerdown={down}
     onpointermove={move}
     onpointerup={up}
@@ -115,12 +123,10 @@
     {/if}
   </figure>
   <div class="bar">
-    <button type="button" class="key" aria-pressed={!pointing} onclick={() => (pointing = false)}>{t.viewing}</button>
-    <button type="button" class="key" aria-pressed={pointing} onclick={() => (pointing = true)}>{t.pointer}</button>
-    {#if pointing}
-      <p>{t.pointerHint}</p>
-    {/if}
+    <button type="button" class="key" aria-pressed={!pointing} onclick={() => (pointing = false)}><Icon name="screen" size={18}/>{t.viewing}</button>
+    <button type="button" class="key" aria-pressed={pointing} onclick={() => (pointing = true)}><Icon name="pointer" size={18}/>{t.pointer}</button>
   </div>
+  <p id="pointer-help" aria-live="polite">{pointing ? t.controlHint : t.viewHint}</p>
 </div>
 
 <style>
@@ -143,10 +149,12 @@
 
   .pointing {
     touch-action: none;
-    cursor: crosshair;
+    cursor: grab;
     user-select: none;
     outline: 2px solid var(--accent);
   }
+
+  .pointing:active { cursor: grabbing; }
 
   img {
     inline-size: 100%;
@@ -165,25 +173,39 @@
   }
 
   .bar {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    background: var(--surface);
+    border-radius: 1rem;
+    padding: .18rem;
   }
 
   .bar .key {
-    min-block-size: 2.5rem;
+    min-block-size: 2.75rem;
+    border-radius: .85rem;
     background: var(--surface);
     font-size: 0.9rem;
   }
 
   .bar .key[aria-pressed='true'] {
+    font-weight: 650;
     background: var(--accent);
     color: var(--accent-ink);
   }
 
-  .bar p {
+  p {
+    text-align: center;
+    color: var(--soft);
     margin: 0;
     font-size: 0.85rem;
-    opacity: 0.8;
+    line-height: 1.28;
+  }
+  @media (max-width: 59.99rem) {
+    .view { --controls: 21.75rem; gap: .35rem; }
+    figure { max-inline-size: max(15rem, (100dvh - var(--controls) - var(--footer-height) - var(--remote-banner-space, 0px) - env(safe-area-inset-top)) * 16 / 9); justify-self: center; }
+  }
+
+  @media (min-width: 39rem) and (max-width: 59.99rem) and (orientation: landscape) {
+    .view { --controls: 10.25rem; }
   }
 </style>

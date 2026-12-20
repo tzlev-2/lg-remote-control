@@ -36,11 +36,11 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.35rem 0.75rem;
-    border: 1px solid #f0d27a;
+    padding: 0.2rem 0.75rem;
+    border: 1px solid light-dark(#f0d27a, #765b29);
     border-radius: 0.875rem;
-    background: #fff4d6;
-    color: #142226;
+    background: light-dark(#fff4d6, #382d17);
+    color: light-dark(#142226, #ffe2a1);
     font-size: 0.875rem;
   }
 
@@ -52,12 +52,12 @@
   }
 
   button {
-    min-block-size: 2.25rem;
+    min-block-size: 2.75rem;
     padding: 0.25rem 0.65rem;
     border: 0;
     border-radius: 0.625rem;
-    background: #142226;
-    color: #fff;
+    background: light-dark(#142226, #ffe2a1);
+    color: light-dark(#fff, #382d17);
     font-size: inherit;
   }
 </style>

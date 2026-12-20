@@ -273,3 +273,87 @@ test('עריכת רשימת המסכים', async () => {
   expect(await send('DELETE', path)).toBe(200);
   expect(await Bun.file(tvsFile).json()).toHaveLength(1);
 });
+
+async function queueFixture(on: boolean) {
+  const { app, post, net, power } = await setup({ on });
+  const path = '/api/players/Salon';
+  const edit = (action: string, extra: object = {}) => post(path, { action, server: 'uuid:nas', folder: '0', ...extra });
+  const snapshot = async () => {
+    const reader = (await app.request(path + '/events')).body!.getReader();
+    try {
+      return JSON.parse(new TextDecoder().decode((await reader.read()).value).slice(6)) as import('../src/contract/index.ts').PlayerView;
+    } finally {
+      await reader.cancel();
+    }
+  };
+  const keys = async () => (await snapshot()).entries.map((item) => item.key);
+  const titles = async () => (await snapshot()).entries.map((entry) => entry.title);
+  return { edit, snapshot, keys, titles, net, power };
+}
+
+test('offline queue edits never wake the TV, and only the latest edit can be undone', async () => {
+  const { edit, keys, titles, snapshot, net, power } = await queueFixture(false);
+  for (const items of [[], ['i0', 'i0'], [42]]) expect((await edit('enqueue', { items })).status).toBe(400);
+  expect((await edit('enqueue', { items: ['i0', 'absent'] })).status).toBe(404);
+  const first = await (await edit('enqueue', { items: ['i0', 'i2'] })).json() as { token: string };
+  const original = await keys();
+  expect(await titles()).toEqual(['Song 0 & more', 'Song 2 & more']);
+  const extra = await (await edit('enqueue', { item: 'i1' })).json() as { token: string; position: number };
+  expect(extra.position).toBe(3);
+  expect((await edit('undo', { token: first.token })).status).toBe(409);
+  expect((await edit('clear', { expectedKeys: original })).status).toBe(409);
+  expect((await edit('play', { expectedKeys: original })).status).toBe(409);
+  expect((await edit('undo', { token: extra.token })).status).toBe(200);
+  expect((await edit('undo', { token: extra.token })).status).toBe(409);
+  expect(await keys()).toEqual(original);
+  await edit('move', { key: original[1], to: 0 });
+  const removed = await (await edit('remove', { key: original[0] })).json() as { token: string };
+  expect(await keys()).toEqual([original[1]]);
+  await edit('undo', { token: removed.token });
+  expect(await keys()).toEqual([...original].reverse());
+  expect(await snapshot()).toMatchObject({ stage: 'idle', phase: 'idle' });
+  expect(power.log).toEqual([]);
+  await edit('jump', { key: original[1] });
+  await until(() => net.tv.state === 'PLAYING');
+  expect(power.log).toHaveLength(1);
+  expect(net.tv.url).toEndWith('/a2.mp3');
+  expect(await titles()).toEqual(['Song 2 & more', 'Song 0 & more']);
+}, 10_000);
+
+test('filtered playback, live edits and append after stopping a twelve-song queue', async () => {
+  const { edit, keys, titles, net, snapshot } = await queueFixture(true);
+  await edit('play', { items: ['i1', 'i2'], expectedKeys: [] });
+  await until(() => net.tv.state === 'PLAYING');
+  await net.clock.advance(1000);
+  expect(await titles()).toEqual(['Song 1 & more', 'Song 2 & more']);
+  expect((await snapshot()).entries[0]).toMatchObject({ server: 'uuid:nas', item: 'i1' });
+  const entry = (await keys())[1];
+  const removed = await (await edit('remove', { key: entry })).json() as { token: string };
+  expect(await titles()).toEqual(['Song 1 & more']);
+  expect((await edit('undo', { token: removed.token })).status).toBe(200);
+  expect(await titles()).toEqual(['Song 1 & more', 'Song 2 & more']);
+  const added = await (await edit('enqueue', { items: ['i0', 'i2'] })).json() as { token: string };
+  expect((await keys()).length).toBe(4);
+  expect((await edit('undo', { token: added.token })).status).toBe(200);
+  expect((await keys()).length).toBe(2);
+  await edit('enqueue', { item: 'i0' });
+  await Promise.all([edit('enqueue'), edit('enqueue'), edit('enqueue')]);
+  const original = await keys();
+  expect(original).toHaveLength(12);
+  await edit('stop');
+  expect(net.tv.state).toBe('STOPPED');
+  const more = await (await edit('enqueue', { item: 'i2' })).json() as { position: number };
+  expect(more.position).toBe(13);
+  expect((await snapshot()).entries[12]).toMatchObject({ server: 'uuid:nas', item: 'i2' });
+  expect((await keys()).slice(0, 12)).toEqual(original);
+  expect((await snapshot()).phase).toBe('idle');
+  expect(net.tv.state).toBe('STOPPED');
+  await edit('jump', { key: (await keys())[12] });
+  await until(() => net.tv.state === 'PLAYING');
+  await net.clock.advance(1000);
+  expect(net.tv.url).toEndWith('/a2.mp3');
+  expect(await keys()).toHaveLength(13);
+  expect((await edit('clear', { expectedKeys: await keys() })).status).toBe(200);
+  expect(await keys()).toEqual([]);
+  expect(net.tv.state).toBe('STOPPED');
+});

@@ -4,16 +4,17 @@
   import Art from './Art.svelte';
   import Icon from './Icon.svelte';
 
-  let expanded = $state(false);
+  const expanded = $derived(music.expanded);
   let dragging = $state<number | null>(null);
   const detailsId = $props.id();
   const trackId = `${detailsId}-track`;
   const player = $derived(music.player);
   const position = $derived(dragging ?? player.position);
+  const index = $derived(player.entries.findIndex((entry) => entry.key === player.current));
   const last = $derived(player.entries.at(-1)?.key === player.current);
 
   function toggle() {
-    expanded = !expanded;
+    music.expanded = !expanded;
     dragging = null;
   }
 
@@ -39,11 +40,13 @@
     <div class="line">
       <button type="button" class="summary" aria-label={expanded ? t.collapsePlayer : t.expandPlayer}
         aria-expanded={expanded} aria-controls={detailsId} aria-describedby={trackId} onclick={toggle}>
-        <Icon name={expanded ? 'down' : 'up'} size={18} />
+        <Art url={music.current?.art} icon="music" />
         <span class="text">
           <bdi id={trackId}>{music.current?.title ?? t.nowPlaying}</bdi>
-          {#if expanded && music.current?.artist}<small><bdi>{music.current.artist}</bdi></small>{/if}
+          {#if expanded && music.current?.artist}<small><bdi>{music.current.artist}</bdi></small>
+          {:else}<small>{player.phase === 'paused' ? t.paused : t.playing}{#if index >= 0} · {t.trackPosition(index + 1, player.entries.length)}{/if}</small>{/if}
         </span>
+        <Icon name={expanded ? 'down' : 'up'} size={16} />
       </button>
       <div class="buttons" dir="ltr">
         <button type="button" aria-label={t.previous} title={t.previous} onclick={() => music.command('previous')}><Icon name="previous" size={20} /></button>
@@ -55,10 +58,12 @@
         <button type="button" aria-label={t.next} title={t.next} disabled={last} onclick={() => music.command('next')}><Icon name="next" size={20} /></button>
       </div>
     </div>
+    {#if player.duration && !expanded}
+      <div class="progress" dir="ltr"><i style:width={`${Math.min(100, 100 * position / player.duration)}%`}></i></div>
+    {/if}
     <div id={detailsId} hidden={!expanded}>
       {#if expanded}
         <div class="details">
-          <Art url={music.current?.art} icon="music" />
           {#if player.duration}
             <div class="time" dir="ltr">
               <small>{clockText(position)}</small>
@@ -87,6 +92,12 @@
     padding: 0.25rem 0.5rem;
     border-block-end: 1px solid var(--line);
   }
+
+  .summary :global(.art) { inline-size: 2.55rem; }
+  .progress { height: 3px; margin-block-start: .2rem; background: var(--line); border-radius: 1rem; }
+  .progress i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+  .text > bdi { font-weight: 650; }
+  .text small { font-size: .79rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .line,
   .details {

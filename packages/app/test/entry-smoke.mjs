@@ -134,7 +134,7 @@ try {
   }
   const tvAddress = mediaServer?.address ?? tvInterfaces[0].address;
   await listen(tvHttps, 3001, tvAddress);
-  await writeFile(tvsFile, JSON.stringify([{ name: 'Test display', ip: '127.0.0.1' }, { name: 'Session display', ip: tvAddress, 'client-key': 'smoke-key' }]));
+  await writeFile(tvsFile, JSON.stringify([{ name: 'Test display', ip: '127.0.0.1' }, { name: 'Session display', ip: tvAddress, udn: mediaServer?.renderer, 'client-key': 'smoke-key' }]));
   await writeFile(pagesFile, JSON.stringify(savedPages));
   const reservation = createServer();
   const port = await listen(reservation);
@@ -220,6 +220,63 @@ try {
         stage: 'idle', phase: 'idle', current: null, position: 0, entries: []
       });
       console.log('Player SSE sent its initial idle snapshot.');
+      const edit = async (command) => {
+        const response = await fetch(base + '/api/players/Session%20display', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(command), signal: AbortSignal.timeout(6000)
+        });
+        const reply = await response.text();
+        assert.equal(response.status, 200, reply);
+        return JSON.parse(reply);
+      };
+      const readPlayer = async () => {
+        playerBuffer = playerBuffer.slice(playerBuffer.indexOf('\n\n') + 2);
+        while (!playerBuffer.includes('\n\n')) {
+          const { done, value } = await playerReader.read();
+          assert.equal(done, false);
+          playerBuffer += playerDecoder.decode(value, { stream: true });
+        }
+        return JSON.parse(playerBuffer.split('\n\n')[0].slice(6));
+      };
+      const nextState = async () => {
+        const state = await readPlayer();
+        assert.equal(state.phase, 'idle');
+        assert.equal(state.stage, 'idle');
+        return state.entries;
+      };
+      const target = { action: 'enqueue', server: mediaServer.id, folder: '0' };
+      await edit({ ...target, items: Array.from({ length: 12 }, (_, i) => 'i' + i) });
+      const firstTwelve = await nextState();
+      assert.equal(firstTwelve.length, 12);
+      assert.equal(firstTwelve[2].server, mediaServer.id);
+      assert.equal(firstTwelve[2].item, 'i2');
+      const added = await edit({ ...target, item: 'i12' });
+      assert.equal(added.position, 13);
+      assert.equal((await nextState())[12].title, 'Song 12');
+      await edit({ action: 'undo', token: added.token });
+      assert.deepEqual(await nextState(), firstTwelve);
+      const removed = await edit({ action: 'remove', key: firstTwelve[3].key });
+      assert.equal((await nextState()).length, 11);
+      await edit({ action: 'undo', token: removed.token });
+      assert.deepEqual(await nextState(), firstTwelve);
+      await edit({ action: 'clear', expectedKeys: firstTwelve.map(({ key }) => key) });
+      assert.deepEqual(await nextState(), []);
+      assert.equal(mediaServer.playing, false);
+      console.log('Offline queue, filtered enqueue, append, remove, undo and clear passed.');
+      await edit({ ...target, action: 'play', items: ['i3', 'i5'], expectedKeys: [] });
+      let live = await readPlayer();
+      while (['checking', 'waking', 'finding', 'starting'].includes(live.stage)) live = await readPlayer();
+      assert.equal(live.stage, 'done', JSON.stringify(live));
+      assert.equal(mediaServer.playing, 'http://192.0.2.1/3.mp3');
+      assert.deepEqual(live.entries.map(({ server, item, title }) => [server, item, title]), [
+        [mediaServer.id, 'i3', 'Song 3'], [mediaServer.id, 'i5', 'Song 5']
+      ]);
+      await edit({ ...target, item: 'i7' });
+      do { live = await readPlayer(); } while (live.entries.length === 2);
+      assert.equal(live.entries[2].item, 'i7');
+      await edit({ action: 'clear', expectedKeys: live.entries.map(({ key }) => key) });
+      assert.equal(mediaServer.playing, false);
+      console.log('Renderer started the selection, preserved the source IDs and stopped.');
     } finally {
       await playerReader.cancel();
     }

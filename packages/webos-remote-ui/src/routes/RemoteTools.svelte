@@ -12,12 +12,12 @@
 </script>
 
 <div class="tools">
-  <button type="button" class="key" aria-pressed={showScreen} onclick={onscreen}>
-    <Icon name="screen" />{t.screen}
+  <button type="button" class="key" aria-label={t.screen} aria-pressed={showScreen} onclick={onscreen}>
+    <Icon name="screen" />{t.viewing}
   </button>
   <button type="button" class="key" onclick={onkeyboard}><Icon name="keyboard" />{t.keyboard}</button>
   <button type="button" class="key" onclick={onmessage}><Icon name="message" />{t.message}</button>
-  <button type="button" class="key" onclick={onpage}><Icon name="page" />{t.openPage}</button>
+  <button type="button" class="key" aria-label={t.openPage} onclick={onpage}><Icon name="page" />{t.pageShort}</button>
 </div>
 
 <style>
@@ -33,7 +33,9 @@
   .key {
     flex-direction: column;
     gap: 0.1rem;
-    min-block-size: 3.75rem;
+    min-block-size: 3.6rem;
+    font-weight: 600;
+    padding-block: .2rem;
     padding-inline: 0.25rem;
     background: var(--surface);
     font-size: 0.85rem;

@@ -417,7 +417,7 @@ const sendFullScreen = (page: Page) => messageSheet(page).getByRole('button', { 
 
 test('חלונית ההודעות שולחת הודעה קצרה או דף במסך מלא ומאפשרת להסיר אותו', async ({ page }) => {
   await mock(page, { apps: [browser] });
-  const label = (await living(page).innerText()).trim();
+  const label = (await living(page).locator('bdi').innerText()).trim();
   await living(page).click();
   await openMessageSheet(page);
   const sheet = messageSheet(page);
@@ -550,6 +550,7 @@ test('שיר במסך כבוי: נדלק, מתנגן, והחצים עובדים 
   await expect(page.getByText('המסך כבוי')).toBeVisible();
   await openSongs(page);
   await page.getByRole('button', { name: /^שלום עליכם/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'הדלקה וניגון' }).click();
   await expect(bar(page)).toContainText('מדליק את המסך');
   await expect(bar(page)).toContainText('שלום עליכם');
   expect(await log(page)).toContain('example-living-room play s1');

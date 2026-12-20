@@ -1,4 +1,4 @@
-import { isRunning } from 'app/contract';
+import { isRunning, type PlayerView } from 'app/contract';
 import { resolveProxyPath } from './env';
 import { readEventSnapshot, watchEventStream } from './event-source';
 import { remote } from './remote.svelte';
@@ -15,15 +15,9 @@ export interface MediaItem {
   playable: boolean;
 }
 
-export interface PlayerView {
-  stage: string;
-  failure?: string;
-  phase: 'idle' | 'starting' | 'playing' | 'paused';
-  current: number | null;
-  position: number;
-  duration?: number;
-  entries: { key: number; title?: string; artist?: string; art?: string; duration?: number }[];
-}
+type Selection = { server: string; folder: string; item?: string; items?: string[] };
+type Prompt = { kind: 'play'; target: Selection; count: number } | { kind: 'jump'; key: number } | { kind: 'clear' };
+type Receipt = { token?: string; position?: number };
 
 const NOTHING: PlayerView = { stage: 'idle', phase: 'idle', current: null, position: 0, entries: [] };
 
@@ -43,21 +37,39 @@ class MusicState {
 
   running = $derived(isRunning(this.player.stage));
   current = $derived(this.player.entries.find((entry) => entry.key === this.player.current));
+  active = $derived(this.player.phase !== 'idle');
+  currentItem = $derived(this.active && this.current?.server === this.server?.id ? this.current?.item : undefined);
   failure = $derived(this.player.stage === 'failed' && !this.dismissed ? (t.failure[this.player.failure ?? ''] ?? t.commandFailed) : '');
   visible = $derived(this.running || !!this.failure || this.player.phase !== 'idle');
 
+  expanded = $state(false);
+  prompt = $state.raw<Prompt | null>(null);
+  offline = $derived(remote.phase === 'off' || remote.selected?.power?.state === 'off' || remote.selected?.power?.state === 'standby');
+  added = $state.raw<Selection | null>(null);
+  addedIds = $derived(new Set(this.added?.items));
   #tv: string | null = null;
   #load = 0;
 
   /** עוקב אחרי מה שמתנגן במסך. מחזיר פונקציה שמפסיקה. */
   follow(tv: string | null) {
     this.#tv = tv;
+    this.expanded = false;
+    this.prompt = null;
+    this.added = null;
+    this.dismissed = false;
     this.player = NOTHING;
     if (!tv) return;
     const url = resolveProxyPath(`/api/players/${encodeURIComponent(tv)}/events`);
     const receive = (message: string) => {
+      if (tv !== this.#tv) return;
       const view = JSON.parse(message) as PlayerView;
+      if (this.prompt && (view.entries.length !== this.player.entries.length ||
+          view.entries.some((entry, i) => entry.key !== this.player.entries[i]?.key))) {
+        this.prompt = null;
+        remote.notify(t.queueChanged);
+      }
       if (view.stage !== 'failed') this.dismissed = false;
+      if (view.phase === 'idle') this.expanded = false;
       this.player = view;
     };
     return watchEventStream(url, 'message', receive, async (signal) => {
@@ -121,33 +133,93 @@ class MusicState {
     this.loading = false;
   }
 
-  /** מנגן את התיקייה, מהשיר שנבחר. */
-  play(item?: MediaItem) {
-    this.dismissed = false;
-    return this.command('play', this.#target(item));
+  select(items: MediaItem[], single = false): Selection {
+    const location = { server: this.server!.id, folder: this.path.at(-1)!.id };
+    return single ? { ...location, item: items[0]!.id, items: [items[0]!.id] } : { ...location, items: items.map((item) => item.id) };
   }
 
-  async add(item: MediaItem) {
-    if (await this.command('add', this.#target(item))) remote.notify(t.added);
+  play(items: MediaItem[], single = false) {
+    if (!items.length || this.running) return;
+    const target = this.select(items, single);
+    if (this.player.entries.length || this.offline) this.prompt = { kind: 'play', target, count: items.length };
+    else void this.command('play', target);
   }
 
-  #target(item?: MediaItem) {
-    return { server: this.server?.id, folder: this.path.at(-1)?.id, item: item?.id };
+  entry(id: string) {
+    const matches = (entry: PlayerView['entries'][number]) => entry.server === this.server?.id && entry.item === id;
+    return this.current && matches(this.current) ? this.current : this.player.entries.find(matches);
   }
 
-  async command(action: string, extra: object = {}): Promise<boolean> {
-    if (!this.#tv) return false;
+  open(item: MediaItem) {
+    const queued = this.entry(item.id);
+    if (!queued) this.play([item], true);
+    else if (!this.active || this.offline || queued.key !== this.player.current) this.jump(queued.key);
+    else if (this.player.phase === 'paused') void this.command('resume');
+    else this.expanded = true;
+  }
+
+  jump(key: number) {
+    if (this.offline) this.prompt = { kind: 'jump', key };
+    else void this.command('jump', { key });
+  }
+
+  confirm() {
+    const action = this.prompt;
+    this.prompt = null;
+    if (!action) return;
+    if (action.kind === 'play') void this.command('play', action.target);
+    else if (action.kind === 'jump') void this.command('jump', { key: action.key });
+    else void this.command('clear');
+  }
+
+  async enqueue(target: Selection) {
+    this.prompt = null;
+    const receipt = await this.command('enqueue', target);
+    if (!receipt?.token) return;
+    this.added = target;
+    const count = target.items?.length ?? 1;
+    const message = count === 1 ? [t.added, t.addedAt(receipt.position!)].join(' ') : t.addedMany(count);
+    this.#offerUndo(message, receipt.token);
+  }
+
+  async remove(key: number, title?: string) {
+    const receipt = await this.command('remove', { key });
+    if (receipt?.token) this.#offerUndo(t.removed(title ?? t.tabMusic), receipt.token);
+  }
+
+  #offerUndo(message: string, token: string) {
+    const tv = this.#tv;
+    remote.notify(message, () => {
+      if (this.#tv === tv) void this.command('undo', { token });
+    });
+  }
+
+  async command(action: string, extra: object = {}): Promise<Receipt | undefined> {
+    const tv = this.#tv;
+    if (!tv) return;
+    this.added = null;
+    if (remote.undo) remote.clearNotice();
+    if (action === 'play' || action === 'jump') this.dismissed = false;
+    if (action === 'play' || action === 'clear') {
+      extra = { ...extra, expectedKeys: this.player.entries.map(({ key }) => key) };
+    }
     try {
-      const response = await fetch(resolveProxyPath(`/api/players/${encodeURIComponent(this.#tv)}`), {
+      const response = await fetch(resolveProxyPath(`/api/players/${encodeURIComponent(tv)}`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, ...extra })
       });
-      if (!response.ok) throw new Error(String(response.status));
-      return true;
+      const reply = await response.json();
+      if (this.#tv !== tv) return;
+      if (response.status === 409) {
+        remote.notify(t.queueChanged);
+        return;
+      }
+      if (!response.ok || !reply.ok) throw new Error(String(response.status));
+      if (action === 'stop') remote.notify(t.stopSaved);
+      return reply;
     } catch {
-      remote.notify(t.commandFailed);
-      return false;
+      if (this.#tv === tv) remote.notify(t.commandFailed);
     }
   }
 }

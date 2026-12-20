@@ -35,13 +35,18 @@
     {#if busy}<span class="spinner"></span>{/if}
     <h2>{t.status[remote.phase]}</h2>
     {#if hint}<p>{hint}</p>{/if}
-    {#if canWake}
+    {#if stopped && !remote.canWake}<p>{t.manualWake}</p>{/if}
+    {#if canWake && remote.canWake}
       <button type="button" class="key primary wake" onclick={() => remote.wake()}>
         <Icon name="power" size={28} />{t.turnOn}
       </button>
     {/if}
     {#if stopped}
-      <button type="button" class="key" onclick={() => remote.start()}>{t.retry}</button>
+      <button type="button" class="key" class:primary={!remote.canWake} onclick={async () => {
+        const tv = remote.selected;
+        await remote.loadList();
+        if (tv?.id === remote.selected?.id && stopped) void remote.start();
+      }}>{remote.canWake ? t.retry : t.checkConnection}</button>
     {/if}
   {/if}
 </section>

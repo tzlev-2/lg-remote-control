@@ -22,6 +22,7 @@ const browserDefaults = { launchDelay: 0, launchFailed: false, closeDelay: 0, cl
 const browserId = 'com.webos.app.browser';
 const tv = { presence: null as null | { state: 'on' | 'off' | 'standby' | 'screenOff'; paired: boolean }, on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false, ...appDefaults, ...pagesDefaults, ...screenDefaults, ...browserDefaults };
 const songs = ['לכה דודי', 'שלום עליכם', 'מנוחה ושמחה', 'יום זה לישראל'];
+let undo: { token: string; player: typeof tv.player } | undefined;
 const powerStreams = new Set<ReadableStreamDefaultController<Uint8Array>>();
 const powerEvent = () => `event: power\ndata: ${JSON.stringify({ id: 'example-living-room', ...tv.presence, since: new Date().toISOString() })}\n\n`;
 const sockets = new Set<Bun.ServerWebSocket<{ target: string }>>();
@@ -50,6 +51,7 @@ Bun.serve<{ target: string }, never>({
         delete body.dropButtons;
         if (body.reset) {
           fixture++;
+          undo = undefined;
           list = [...initial];
           tv.presence = null;
           Object.assign(tv, appDefaults, pagesDefaults, screenDefaults, browserDefaults);
@@ -133,7 +135,7 @@ Bun.serve<{ target: string }, never>({
             const entries = tv.player?.entries ?? [];
             const view = JSON.stringify({
               stage: tv.stage, phase: tv.player?.phase ?? 'idle', current: tv.player?.current ?? null, position: 42, duration: 200,
-              entries: entries.map((i) => ({ key: i, title: songs[i], duration: 200 })), ...(tv.stage === 'failed' && { failure: 'noWake' })
+              entries: entries.map((i) => ({ key: i, server: 'nas', item: 's' + i % songs.length, title: songs[i % songs.length], duration: 200 })), ...(tv.stage === 'failed' && { failure: 'noWake' })
             });
             if (view !== sent) controller.enqueue(`data: ${(sent = view)}\n\n`);
           }, 30);
@@ -143,10 +145,28 @@ Bun.serve<{ target: string }, never>({
       return new Response(stream, { headers: { 'content-type': 'text/event-stream' } });
     }
     if (url.pathname.startsWith('/api/players/')) {
-      const body = (await request.json()) as { action: string; item?: string; key?: number; to?: number };
+      const body = (await request.json()) as { action: string; items?: string[]; token?: string; item?: string; key?: number; to?: number };
       tv.log.push(`${decodeURIComponent(url.pathname.split('/').at(-1)!)} ${body.action} ${body.item ?? body.key ?? ''}`.trim());
       const index = Number(body.item?.slice(1) ?? 0);
-      if (body.action === 'play') {
+      const selection = body.items?.map((id) => Number(id.slice(1))) ?? (body.item ? [index] : songs.map((_, i) => i));
+      if (body.action === 'undo') {
+        if (!undo || undo.token !== body.token) return Response.json({ ok: false }, { status: 409 });
+        tv.player = undo.player;
+        undo = undefined;
+      } else if (body.action === 'enqueue' || body.action === 'remove') {
+        undo = { token: crypto.randomUUID(), player: structuredClone(tv.player) };
+        tv.player ??= { entries: [], current: -1, phase: 'idle' };
+        const position = tv.player.entries.length + 1;
+        if (body.action === 'remove') tv.player.entries = tv.player.entries.filter((key) => key !== body.key);
+        else {
+          const base = Math.ceil((Math.max(-1, ...tv.player.entries) + 1) / songs.length) * songs.length;
+          tv.player.entries.push(...selection.map((i) => i + base));
+        }
+        return Response.json({ ok: true, token: undo.token, position });
+      } else if (body.action === 'clear') {
+        tv.player = null;
+        tv.stage = 'idle';
+      } else if (body.action === 'play' || body.action === 'jump') {
         if (!tv.on && !url.pathname.includes('kodi')) {
           tv.stage = 'waking';
           await Bun.sleep(600);
@@ -155,14 +175,13 @@ Bun.serve<{ target: string }, never>({
           await Bun.sleep(200);
         }
         tv.stage = 'done';
-        tv.player = { entries: songs.map((_, i) => i), current: index, phase: 'playing' };
+        const entries = body.action === 'jump' ? tv.player!.entries : selection;
+        tv.player = { entries, current: body.key ?? entries[0]!, phase: 'playing' };
       } else if (tv.player) {
         if (body.action === 'pause') tv.player.phase = 'paused';
         if (body.action === 'resume') tv.player.phase = 'playing';
-        if (body.action === 'next') tv.player.current++;
-        if (body.action === 'jump') tv.player.current = body.key!;
+        if (body.action === 'next') tv.player.current = tv.player.entries[tv.player.entries.indexOf(tv.player.current) + 1]!;
         if (body.action === 'stop') tv.player.phase = 'idle';
-        if (body.action === 'remove') tv.player.entries = tv.player.entries.filter((key) => key !== body.key);
         if (body.action === 'move') {
           const rest = tv.player.entries.filter((key) => key !== body.key);
           tv.player.entries = rest.toSpliced(body.to!, 0, body.key!);

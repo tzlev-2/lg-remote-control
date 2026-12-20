@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 const group = '239.255.255.250';
 const port = 1900;
 const mediaServer = 'urn:schemas-upnp-org:device:MediaServer:1';
+const mediaRenderer = 'urn:schemas-upnp-org:device:MediaRenderer:1';
 
 async function bind(socket, port, address) {
   const ready = once(socket, 'listening');
@@ -68,6 +69,7 @@ async function listenForSearches(addresses) {
 export async function startMediaServer(addresses) {
   const uuid = randomUUID();
   const id = `uuid:${uuid}`;
+  const renderer = `uuid:${randomUUID()}`;
   const name = `Smoke Media Server ${uuid}`;
   const descriptionPath = `/${uuid}/description.xml`;
   const description = `<?xml version="1.0"?>
@@ -88,13 +90,49 @@ export async function startMediaServer(addresses) {
         <eventSubURL>/content-directory/events</eventSubURL>
       </service>
     </serviceList>
+    <deviceList><device>
+      <deviceType>${mediaRenderer}</deviceType>
+      <friendlyName>Smoke Player</friendlyName>
+      <UDN>${renderer}</UDN>
+      <serviceList><service>
+        <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+        <serviceId>urn:upnp-org:serviceId:AVTransport</serviceId>
+        <controlURL>/transport/control</controlURL>
+      </service></serviceList>
+    </device></deviceList>
   </device>
 </root>`;
   const { socket, address } = await listenForSearches(addresses);
   let searches = 0;
   let descriptions = 0;
   let udpError;
+  let playing = false;
+  let uri = '';
   const http = createServer((request, response) => {
+    if (request.method === 'POST' && request.url === '/transport/control') {
+      const action = request.headers.soapaction?.split('#').at(-1)?.replaceAll('"', '');
+      let body = '';
+      request.setEncoding('utf8');
+      request.on('data', (chunk) => { body += chunk; });
+      request.once('end', () => {
+        if (action === 'SetAVTransportURI') uri = body.match(/<CurrentURI>([^<]*)</)?.[1] ?? '';
+        if (action === 'Play' || action === 'Stop') playing = action === 'Play';
+        const values = action === 'GetTransportInfo' ? `<CurrentTransportState>${playing ? 'PLAYING' : 'STOPPED'}</CurrentTransportState>`
+          : action === 'GetPositionInfo' ? `<TrackURI>${uri}</TrackURI><RelTime>00:00:02</RelTime><TrackDuration>00:03:00</TrackDuration>` : '';
+        response.writeHead(200, { 'content-type': 'text/xml; charset=utf-8' }).end(
+          `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:${action}Response xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">${values}</u:${action}Response></s:Body></s:Envelope>`);
+      });
+      return;
+    }
+    if (request.method === 'POST' && request.url === '/content-directory/control') {
+      request.resume();
+      const items = Array.from({ length: 13 }, (_, i) =>
+        `<item id="i${i}" parentID="0"><dc:title>Song ${i}</dc:title><upnp:class>object.item.audioItem</upnp:class><res protocolInfo="http-get:*:audio/mpeg:*">http://192.0.2.1/${i}.mp3</res></item>`).join('');
+      const result = `<DIDL-Lite xmlns:dc="a" xmlns:upnp="b">${items}</DIDL-Lite>`.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+      response.writeHead(200, { 'content-type': 'text/xml; charset=utf-8' }).end(
+        `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:BrowseResponse xmlns:u="urn:schemas-upnp-org:service:ContentDirectory:1"><Result>${result}</Result><NumberReturned>13</NumberReturned><TotalMatches>13</TotalMatches><UpdateID>1</UpdateID></u:BrowseResponse></s:Body></s:Envelope>`);
+      return;
+    }
     if (request.method !== 'GET' || request.url !== descriptionPath) {
       response.writeHead(404).end();
       return;
@@ -118,14 +156,14 @@ export async function startMediaServer(addresses) {
     http.listen(0, '127.0.0.1');
     await ready;
     const location = `http://127.0.0.1:${http.address().port}${descriptionPath}`;
-    const reply = Buffer.from([
+    const reply = (type, udn) => Buffer.from([
       'HTTP/1.1 200 OK',
       'CACHE-CONTROL: max-age=120',
       'EXT:',
       `LOCATION: ${location}`,
       'SERVER: Node.js UPnP/1.0 EntrySmoke/1.0',
-      `ST: ${mediaServer}`,
-      `USN: ${id}::${mediaServer}`,
+      `ST: ${type}`,
+      `USN: ${udn}::${type}`,
       '',
       ''
     ].join('\r\n'));
@@ -134,14 +172,19 @@ export async function startMediaServer(addresses) {
       const request = packet.toString('utf8');
       if (!/^M-SEARCH \* HTTP\/1\.1\r?\n/i.test(request)) return;
       const target = /^ST:[ \t]*([^\r\n]+)/im.exec(request)?.[1].trim().toLowerCase();
-      if (target !== mediaServer.toLowerCase() && target !== 'ssdp:all') return;
-      searches++;
-      socket.send(reply, remote.port, remote.address, (error) => {
-        if (error) udpError = error.code ?? error.name;
-      });
+      for (const [type, udn] of [[mediaRenderer, renderer], [mediaServer, id]]) {
+        if (target !== type.toLowerCase() && target !== 'ssdp:all') continue;
+        searches++;
+        socket.send(reply(type, udn), remote.port, remote.address, (error) => {
+          if (error) udpError = error.code ?? error.name;
+        });
+      }
     });
     return {
       address,
+      id,
+      renderer,
+      get playing() { return playing && uri; },
       close,
       async waitForDiscovery(base) {
         const signal = AbortSignal.timeout(12_000);

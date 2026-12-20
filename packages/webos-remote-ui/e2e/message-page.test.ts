@@ -260,6 +260,7 @@ test('שורת הכלים גלויה עם פס על המסך ונגן מקופל
     return bottom - footerTop;
   }).toBeLessThanOrEqual(0);
   expect((await position()).scroll).toBe(0);
+  expect((await remove(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/banner-and-player-360x640.png` });
 });
 
