@@ -232,3 +232,84 @@ test('changing renderer identity closes its old session while status is in fligh
     expect(two.tv.url).toBe(url('B'));
   });
 });
+
+for (const retire of ['cancel', 'replace'] as const) {
+  for (const reply of ['failure', 'success'] as const) {
+    test(`late status ${reply} after ${retire} does not restart discovery`, async () => {
+      await withWakeClock(async ({ screens: [net, other], watcher, power, clock, finish }) => {
+        const gate = replyGate();
+        finish.push(() => gate.respond('failure'));
+        const searches: (string | undefined)[] = [];
+        let entered = false;
+        const status = net.device.status.bind(net.device);
+        net.device.status = async (options) => {
+          if (net.request.getStore() !== 'A') return status(options);
+          const answer = await status(options);
+          entered = true;
+          await gate.wait();
+          return answer;
+        };
+        watcher.search = async () => { searches.push(net.request.getStore()); };
+        power.wake = async () => { throw new Error('Unexpected wake'); };
+        let result: Awaited<ReturnType<typeof net.select>> | undefined;
+        const pending = net.select('A').then((state) => { result = state; });
+        await settle();
+        expect(entered).toBe(true);
+
+        if (retire === 'cancel') net.session.cancel();
+        else expect(await net.select('B')).toMatchObject({ stage: 'done' });
+        expect(await other.select('D')).toMatchObject({ stage: 'done' });
+        const view = net.session.view();
+        gate.respond(reply);
+        await settle();
+
+        expect({ searches, timers: clock.pending(), result }).toEqual({
+          searches: [], timers: 0, result: { stage: 'cancelled', woke: false }
+        });
+        await pending;
+        if (retire === 'replace') expect(net.session.view()).toEqual(view);
+        else expect(net.session.view().stage).toBe('cancelled');
+        expect(net.events.map(({ owner }) => owner)).toEqual(retire === 'replace' ? ['B', 'B'] : []);
+        expect(other.tv.url).toBe(url('D'));
+      });
+    });
+  }
+}
+
+for (const phase of ['initial', 'after wake'] as const) {
+  for (const awake of [false, true]) {
+    test(`late ${awake} probe ${phase} settles cancellation without another poll`, async () => {
+      await withWakeClock(async ({ screens: [net], watcher, power, clock, finish }) => {
+        const reply = Promise.withResolvers<boolean>();
+        finish.push(() => reply.resolve(false));
+        let probes = 0;
+        let wakes = 0;
+        let searches = 0;
+        power.isAwake = async () => {
+          probes++;
+          return phase === 'initial' || wakes > 0 ? reply.promise : false;
+        };
+        power.wake = async () => { wakes++; };
+        watcher.search = async () => { searches++; };
+        let result: Awaited<ReturnType<typeof net.select>> | undefined;
+        const pending = net.select('A').then((state) => { result = state; });
+        if (phase === 'initial') await settle();
+        else await clock.advance(2000);
+        expect(probes).toBe(phase === 'initial' ? 1 : 4);
+        net.session.cancel();
+        await settle();
+        expect(result).toBeUndefined();
+        expect(clock.pending()).toBe(0);
+        reply.resolve(awake);
+        await settle();
+
+        expect({ timers: clock.pending(), searches, result }).toEqual({
+          timers: 0, searches: 0, result: { stage: 'cancelled', woke: phase === 'after wake' }
+        });
+        await pending;
+        expect(wakes).toBe(phase === 'initial' ? 0 : 1);
+        expect(net.events).toEqual([]);
+      });
+    });
+  }
+}

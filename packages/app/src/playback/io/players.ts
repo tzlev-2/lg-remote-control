@@ -129,7 +129,9 @@ class Session {
     const end = Date.now() + FIND_TIMEOUT;
     for (let round = 0; !signal.aborted; round++) {
       const device = this.renderer();
-      if (device && (await device.status({ signal }).then(() => true, () => false))) return device;
+      const ready = device && await device.status({ signal }).then(() => true, () => false);
+      if (signal.aborted) return undefined;
+      if (ready) return device;
       if (Date.now() >= end) return undefined;
       if (round % 5 === 0) void this.watcher.search().catch(() => {});
       await setTimeout(1000);

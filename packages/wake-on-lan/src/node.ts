@@ -68,7 +68,9 @@ export async function waitAwake(
   const end = Date.now() + timeout;
   for (;;) {
     if (signal?.aborted) return false;
-    if (await probe(ip)) return true;
+    const awake = await probe(ip);
+    if (signal?.aborted) return false;
+    if (awake) return true;
     if (Date.now() >= end) return false;
     await delay(1000);
   }

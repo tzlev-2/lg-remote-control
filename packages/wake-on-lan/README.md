@@ -12,4 +12,4 @@ Wake-on-LAN packet construction and IPv4 neighbor utilities.
 
 ## Waiting for a device
 
-`await waitAwake(ip, timeoutMs, options?)` probes immediately. After a failed probe, it pauses for one second before retrying if time remains. It returns `true` when the device responds and `false` when the timeout expires or cancellation is observed between attempts. Pass an `AbortSignal` as `options.signal`. The optional `options.isAwake` and `options.sleep` callbacks supply the probe and delay in tests or other environments. The defaults use the host's ping utility and a timer.
+`await waitAwake(ip, timeoutMs, options?)` probes immediately. After a failed probe, it pauses for one second before retrying if time remains. It returns `true` when the device responds and `false` when the timeout expires or cancellation is observed. Pass an `AbortSignal` as `options.signal`. If a probe or delay is already in progress, cancellation takes effect when that operation returns. The optional `options.isAwake` and `options.sleep` callbacks supply the probe and delay in tests or other environments. The defaults use the host's ping utility and a timer.

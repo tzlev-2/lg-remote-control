@@ -51,3 +51,31 @@ test('does not probe again after cancellation between attempts', async () => {
   expect(awake).toBe(false);
   expect(probes).toBe(1);
 });
+
+test('does not dispatch a probe when already cancelled', async () => {
+  expect(await waitAwake(ip, 0, {
+    signal: AbortSignal.abort(),
+    async isAwake() { throw new Error('Unexpected probe'); }
+  })).toBe(false);
+});
+
+for (const awake of [false, true]) {
+  test(`ignores a late ${awake} probe reply after cancellation`, async () => {
+    const controller = new AbortController();
+    const reply = Promise.withResolvers<boolean>();
+    let probes = 0;
+    let delays = 0;
+    const pending = waitAwake(ip, 5000, {
+      signal: controller.signal,
+      isAwake() {
+        probes++;
+        return reply.promise;
+      },
+      async sleep() { delays++; }
+    });
+    expect(probes).toBe(1);
+    controller.abort();
+    reply.resolve(awake);
+    expect({ awake: await pending, probes, delays }).toEqual({ awake: false, probes: 1, delays: 0 });
+  });
+}
