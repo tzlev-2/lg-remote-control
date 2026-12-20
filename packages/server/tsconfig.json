@@ -5,6 +5,7 @@
     "rootDir": "./src",
     "composite": true,
     "sourceMap": true,
+    "paths": { "wake-on-lan": ["../wake-on-lan/src/index.ts"] }
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"],

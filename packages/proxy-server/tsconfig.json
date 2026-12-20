@@ -3,11 +3,13 @@
   "compilerOptions": {
     "outDir": "./dist",
     "rootDir": "./src",
-    "composite": true
+    "composite": true,
+    "paths": { "wake-on-lan": ["../wake-on-lan/src/index.ts"] }
   },
   "include": ["src/**/*.ts","src/**/*"],
   "exclude": ["node_modules", "dist", "**/*.test.ts"],
   "references": [
-    { "path": "../lg-webos-legacy"}
+    { "path": "../lg-webos-legacy"},
+    { "path": "../wake-on-lan" }
   ]
 }

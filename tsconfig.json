@@ -10,7 +10,8 @@
     "allowImportingTsExtensions": true, // מאפשר ייבוא קבצים עם סיומת .ts
     "downlevelIteration": true, // מאפשר איטרציה נכונה על אובייקטים איטרביליים בגרסאות ישנות של JavaScript
     "noEmit": true, // מונע יצירת קבצי פלט JavaScript (שימושי אם משתמשים בכלי אחר לבנייה, כמו Babel או bun)
-    "resolveJsonModule": true // מאפשר ייבוא קבצי JSON
+    "resolveJsonModule": true, // מאפשר ייבוא קבצי JSON
+    "paths": { "wake-on-lan": ["./packages/wake-on-lan/src/index.ts"] }
   },
   "include": [
     "**/*.ts", // כולל את כל קבצי ה-TypeScript בפרויקט
