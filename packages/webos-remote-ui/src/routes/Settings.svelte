@@ -3,6 +3,7 @@
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import { install } from '$lib/install.svelte';
+  import InstallButton from './InstallButton.svelte';
   import ManualTv from './ManualTv.svelte';
   import { remote } from '$lib/remote.svelte';
   import { t } from '$lib/texts';
@@ -60,6 +61,15 @@
     <button type="button" class="back" aria-label={t.backToRemote} title={t.backToRemote} onclick={closeSettings}><Icon name="right" /></button>
     <h1>{t.settings}</h1>
   </header>
+
+  <section aria-labelledby="app">
+    <h2 id="app">{t.app}</h2>
+    {#if install.state === 'installed'}
+      <p class="installed"><Icon name="check" size={20} />{t.installHint.installed}</p>
+    {:else}
+      <InstallButton />
+    {/if}
+  </section>
 
   {#if !remote.listReady}
     <p role="status">{remote.listFailed ? t.listFailed : t.listLoading}</p>
@@ -123,16 +133,6 @@
         </button>
       {/each}
     </div>
-  </section>
-
-  <section aria-labelledby="app">
-    <h2 id="app">{t.app}</h2>
-    <p class:installed={install.state === 'installed'}>
-      {#if install.state === 'installed'}<Icon name="check" size={20} />{/if}{t.installHint[install.state]}
-    </p>
-    {#if install.state === 'button'}
-      <button type="button" class="key primary" onclick={() => install.run()}>{t.install}</button>
-    {/if}
   </section>
 </main>
 

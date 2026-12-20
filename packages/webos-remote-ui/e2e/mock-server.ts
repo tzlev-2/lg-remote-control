@@ -20,7 +20,7 @@ const pagesDefaults = { pages: [{ name: 'Example', url: 'https://example.com/sav
 const screenDefaults = { screenDelay: 0, screenError: '' };
 const browserDefaults = { launchDelay: 0, launchFailed: false, closeDelay: 0, closeFailed: false, browserForegroundDelay: 0, foregroundDelay: 0, toastFailed: false };
 const browserId = 'com.webos.app.browser';
-const tv = { presence: null as null | { state: 'on' | 'off' | 'standby' | 'screenOff'; paired: boolean }, on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string }, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false, ...appDefaults, ...pagesDefaults, ...screenDefaults, ...browserDefaults };
+const tv = { presence: null as null | { state: 'on' | 'off' | 'standby' | 'screenOff'; paired: boolean }, on: true, stage: 'idle', player: null as null | { entries: number[]; current: number; phase: string; failure?: string }, checkDelay: 0, dropOnPowerOff: false, reject: false, prompt: false, volume: 12, muted: false, log: [] as string[], found: false, paired: false, ...appDefaults, ...pagesDefaults, ...screenDefaults, ...browserDefaults };
 const songs = ['לכה דודי', 'שלום עליכם', 'מנוחה ושמחה', 'יום זה לישראל'];
 let undo: { token: string; player: typeof tv.player } | undefined;
 const powerStreams = new Set<ReadableStreamDefaultController<Uint8Array>>();
@@ -135,7 +135,7 @@ Bun.serve<{ target: string }, never>({
             const entries = tv.player?.entries ?? [];
             const view = JSON.stringify({
               stage: tv.stage, phase: tv.player?.phase ?? 'idle', current: tv.player?.current ?? null, position: 42, duration: 200,
-              entries: entries.map((i) => ({ key: i, server: 'nas', item: 's' + i % songs.length, title: songs[i % songs.length], duration: 200 })), ...(tv.stage === 'failed' && { failure: 'noWake' })
+              entries: entries.map((i) => ({ key: i, server: 'nas', item: 's' + i % songs.length, title: songs[i % songs.length], duration: 200 })), ...(tv.stage === 'failed' && { failure: tv.player?.failure ?? 'noWake' })
             });
             if (view !== sent) controller.enqueue(`data: ${(sent = view)}\n\n`);
           }, 30);

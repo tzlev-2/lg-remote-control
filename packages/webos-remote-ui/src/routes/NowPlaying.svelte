@@ -1,5 +1,6 @@
 <script lang="ts">
   import { clockText, music } from '$lib/music.svelte';
+  import { remote } from '$lib/remote.svelte';
   import { t } from '$lib/texts';
   import Art from './Art.svelte';
   import Icon from './Icon.svelte';
@@ -12,6 +13,16 @@
   const position = $derived(dragging ?? player.position);
   const index = $derived(player.entries.findIndex((entry) => entry.key === player.current));
   const last = $derived(player.entries.at(-1)?.key === player.current);
+
+  let stopping = $state(false);
+
+  // The TV can keep loading a rejected file after the DLNA queue has gone idle.
+  async function stopOnTv() {
+    const failed = player;
+    stopping = true;
+    if (await remote.media('stop') && player === failed) music.dismissed = true;
+    stopping = false;
+  }
 
   function toggle() {
     music.expanded = !expanded;
@@ -34,7 +45,10 @@
   {:else if music.failure}
     <div class="line feedback">
       <span class="text" role="alert">{music.failure}</span>
-      <button type="button" class="key" onclick={() => (music.dismissed = true)}>{t.close}</button>
+      {#if player.failure === 'refused' && player.phase === 'idle' && remote.connectionId !== null}
+        <button type="button" class="key" disabled={stopping} onclick={stopOnTv}>{t.stopOnTv}</button>
+      {/if}
+      <button type="button" class="key" aria-label={t.close} onclick={() => (music.dismissed = true)}><Icon name="close" size={18} /></button>
     </div>
   {:else}
     <div class="line">

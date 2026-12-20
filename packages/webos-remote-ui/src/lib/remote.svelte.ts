@@ -265,7 +265,7 @@ class RemoteState {
     return this.#act((remote) => remote.press(name));
   }
 
-  media(action: 'play' | 'pause' | 'rewind' | 'fastForward') {
+  media(action: 'play' | 'pause' | 'rewind' | 'fastForward' | 'stop') {
     return this.#act((remote) => remote.media(action));
   }
 

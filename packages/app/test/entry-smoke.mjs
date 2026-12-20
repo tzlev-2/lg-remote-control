@@ -13,11 +13,12 @@ import { startMediaServer } from './media-server-fixture.mjs';
 
 const flags = new Set();
 let commandIndex = 2;
-while (['--portable', '--dlna'].includes(process.argv[commandIndex])) {
+while (['--portable', '--dlna', '--lg-dlna'].includes(process.argv[commandIndex])) {
   flags.add(process.argv[commandIndex++]);
 }
 const portable = flags.has('--portable');
-const dlna = flags.has('--dlna');
+const lgDlna = flags.has('--lg-dlna');
+const dlna = flags.has('--dlna') || lgDlna;
 const [command, ...args] = process.argv.slice(commandIndex);
 assert(command, 'Pass the app command and its arguments to the smoke test.');
 const uiDir = portable ? join(dirname(resolve(command)), 'ui') : fileURLToPath(new URL('../../webos-remote-ui/build/', import.meta.url));
@@ -129,7 +130,7 @@ try {
   );
   assert(tvInterfaces.length, 'The WebOS smoke fixture requires an existing private IPv4 interface.');
   if (dlna) {
-    mediaServer = await startMediaServer(tvInterfaces.filter(({ internal }) => !internal).map(({ address }) => address));
+    mediaServer = await startMediaServer(tvInterfaces.filter(({ internal }) => !internal).map(({ address }) => address), lgDlna);
     console.log('The DLNA fixture received local SSDP multicast on its test interface.');
   }
   const tvAddress = mediaServer?.address ?? tvInterfaces[0].address;

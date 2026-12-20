@@ -66,7 +66,7 @@ async function listenForSearches(addresses) {
   throw new Error(`The DLNA smoke fixture could not receive local SSDP multicast on a non-internal private IPv4 interface. Probe errors: ${failures.join(', ') || 'no candidates'}.`);
 }
 
-export async function startMediaServer(addresses) {
+export async function startMediaServer(addresses, lgDlna = false) {
   const uuid = randomUUID();
   const id = `uuid:${uuid}`;
   const renderer = `uuid:${randomUUID()}`;
@@ -151,11 +151,12 @@ export async function startMediaServer(addresses) {
   };
   socket.on('error', (error) => { udpError = error.code ?? error.name; });
   try {
-    // Only the app on this host needs to fetch the description.
+    // Use --lg-dlna in an isolated test network to reproduce the LG port for both GET and SOAP.
+    const host = lgDlna ? address : '127.0.0.1';
     const ready = once(http, 'listening');
-    http.listen(0, '127.0.0.1');
+    http.listen(lgDlna ? 1723 : 0, host);
     await ready;
-    const location = `http://127.0.0.1:${http.address().port}${descriptionPath}`;
+    const location = `http://${host}:${http.address().port}${descriptionPath}`;
     const reply = (type, udn) => Buffer.from([
       'HTTP/1.1 200 OK',
       'CACHE-CONTROL: max-age=120',

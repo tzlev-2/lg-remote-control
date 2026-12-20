@@ -10,6 +10,14 @@
     <link rel="icon" href="%sveltekit.assets%/favicon.svg" />
     <link rel="apple-touch-icon" href="%sveltekit.assets%/icon-180.png" />
     <!-- בלי use-credentials הדפדפן מבקש את הקובץ בלי עוגיות, ודף כניסה שלפני האתר חוסם אותו. -->
+    <script>
+      // Chrome can offer installation before the Svelte bundle starts.
+      window.captureInstall = (event) => {
+        event.preventDefault();
+        window.pendingInstall = event;
+      };
+      window.addEventListener('beforeinstallprompt', window.captureInstall);
+    </script>
     <link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" crossorigin="use-credentials" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     %sveltekit.head%

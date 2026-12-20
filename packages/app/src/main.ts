@@ -2,7 +2,7 @@ import { createPresence } from './presence/io/tracker.ts';
 import { presenceRoutes } from './presence/server/routes.ts';
 import { fileURLToPath } from 'node:url';
 import { join, normalize, resolve, sep } from 'node:path';
-import { watch, type Watcher } from 'dlna.js';
+import { createDlna, nodePorts, type Watcher } from 'dlna.js';
 import { Hono } from 'hono';
 import { isAwake, wake } from 'wake-on-lan';
 import { docsApi } from './api/core/api-doc.ts';
@@ -13,6 +13,7 @@ import { fallbackDocument, isUiNavigation, type ApiSection } from './contract/in
 import { imagesApi } from './images/core/api-doc.ts';
 import { images } from './images/server/routes.ts';
 import { findDevice } from './media/index.ts';
+import { dlnaHttp } from './media/io/dlna-http.ts';
 import { mediaApi } from './media/core/api-doc.ts';
 import { media } from './media/server/routes.ts';
 import { pagesApi } from './pages/core/api-doc.ts';
@@ -170,7 +171,7 @@ export async function start(runtime: Runtime, config = readConfig(process.env, f
   const tvs = await openTvs(config.tvsFile);
 
   const watcher = config.modules.has('dlna')
-    ? await watch({
+    ? await createDlna({ ...nodePorts, http: dlnaHttp }).watch({
         interfaces: config.interfaces,
         onFound: (device) => console.log(`+ ${device.name} (${device.address})`),
         onLost: (device) => console.log(`- ${device.name} (${device.address})`),

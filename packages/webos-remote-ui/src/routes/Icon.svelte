@@ -1,5 +1,6 @@
 <script lang="ts" module>
   const paths = {
+    install: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
     power: 'M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0',
     up: 'M6 15l6-6 6 6',
     down: 'M6 9l6 6 6-6',

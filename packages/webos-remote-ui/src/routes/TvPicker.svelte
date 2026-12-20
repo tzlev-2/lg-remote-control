@@ -4,6 +4,7 @@
   import type { Tv } from '$lib/tv-list';
   import { t } from '$lib/texts';
   import Icon from './Icon.svelte';
+  import InstallButton from './InstallButton.svelte';
   import ManualTv from './ManualTv.svelte';
   import Sheet from './Sheet.svelte';
 
@@ -41,6 +42,11 @@
       : phase === 'off' ? t.powerState.off : t.disconnected
   );
   const tvs = $derived(target && !remote.tvs.some((tv) => tv.id === target.id) ? [...remote.tvs, target] : remote.tvs);
+
+  function openPicker(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+    trigger = event.currentTarget;
+    pickerOpen = true;
+  }
 
   async function restoreFocus() {
     await tick();
@@ -120,7 +126,7 @@
   {#if showList}
     <span class="symbol"><Icon name="remote" /></span><strong>{t.title}</strong>
   {:else}
-    <button type="button" class="trigger" bind:this={trigger} aria-haspopup="dialog" aria-expanded={pickerOpen} onclick={() => (pickerOpen = true)}>
+    <button type="button" class="trigger" aria-haspopup="dialog" aria-expanded={pickerOpen} onclick={openPicker}>
       <span class="symbol"><Icon name={target?.dlnaOnly ? 'music' : 'screen'} /></span>
       {#if target}
         <span class="selected">
@@ -161,6 +167,7 @@
     </div>
     {@render discovery()}
   {/if}
+  <InstallButton />
 {:else if pickerOpen}
   <Sheet title={adding ? t.addDisplay : t.displays} onclose={closePicker} dismissButton>
     {#if adding}

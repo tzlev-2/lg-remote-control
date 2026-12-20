@@ -16,12 +16,22 @@ class Install {
     else if (!isSecureContext) this.state = 'insecure';
     else if (isIos()) this.state = 'ios';
 
-    addEventListener('beforeinstallprompt', (event) => {
+    const early = window as Window & { captureInstall?: EventListener; pendingInstall?: Event };
+    if (early.captureInstall) removeEventListener('beforeinstallprompt', early.captureInstall);
+    const offer = (event: Event) => {
+      if (this.state === 'installed') return;
       event.preventDefault();
       this.#prompt = event as InstallPrompt;
       this.state = 'button';
+    };
+    addEventListener('beforeinstallprompt', offer);
+    if (early.pendingInstall) offer(early.pendingInstall);
+    delete early.captureInstall;
+    delete early.pendingInstall;
+    addEventListener('appinstalled', () => {
+      this.#prompt = null;
+      this.state = 'installed';
     });
-    addEventListener('appinstalled', () => (this.state = 'installed'));
 
     // בדפדפן רגיל, כשהאפליקציה כבר מותקנת במכשיר.
     void nav.getInstalledRelatedApps?.().then(
@@ -34,11 +44,16 @@ class Install {
 
   async run() {
     const prompt = this.#prompt;
-    if (!prompt) return;
+    if (!prompt) return false;
     // הדפדפן מרשה להציג את החלון פעם אחת, ושולח אירוע חדש אם אפשר שוב.
     this.#prompt = null;
     this.state = 'menu';
-    await prompt.prompt();
+    try {
+      await prompt.prompt();
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 

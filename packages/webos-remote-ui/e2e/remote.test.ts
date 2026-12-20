@@ -604,6 +604,21 @@ test('הוספה לתור וחיפוש המסך שנכשל', async ({ page }) =>
   await expect(bar(page)).toHaveCount(0);
 });
 
+test('כשל בטעינת שיר מאפשר לעצור את הנגן במסך בלי למחוק את התור', async ({ page }) => {
+  await living(page).click();
+  await connected(page);
+  await mock(page, { log: [], stage: 'failed', player: { entries: [0, 1], current: 0, phase: 'idle', failure: 'refused' } });
+  await expect(bar(page).getByRole('alert')).toContainText('המסך לא הצליח לנגן');
+  expect(await log(page)).not.toContain('media.controls/stop');
+  await bar(page).getByRole('button', { name: 'עצירת הנגן במסך' }).click();
+  await expect(bar(page)).toHaveCount(0);
+  expect(await log(page)).toEqual(['media.controls/stop']);
+  await page.getByRole('button', { name: 'תור (2)', exact: true }).click();
+  await expect(page.locator('ol li')).toHaveCount(2);
+  await page.locator('ol button.row').nth(1).click();
+  await expect(page.locator('ol li').nth(1)).toHaveClass(/current/);
+});
+
 test('נגן שאינו מסך LG: שירים בלי שלט', async ({ page }) => {
   await page.getByRole('button', { name: 'Kodi' }).click();
   const tabs = page.getByRole('navigation', { name: 'מה להציג' });
@@ -719,6 +734,37 @@ test('רשימת מסכים ארוכה נגללת בתוך החלונית', asyn
   await currentDisplay(page, 'חדר 4');
   await expect(page.getByRole('button', { name: 'הגדרות' })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('אפשר להגיע להוראות התקנה גם בלי הצעה מהדפדפן', async ({ page }) => {
+  const button = page.getByRole('button', { name: 'התקנת האפליקציה' });
+  await expect(button).toBeInViewport();
+  await button.click();
+  await expect(page.getByText(/בתפריט הדפדפן בחרו/)).toBeVisible();
+  await button.click();
+  await expect(page.getByText(/בתפריט הדפדפן בחרו/)).toHaveCount(0);
+  await openSettings(page);
+  await expect(button).toBeInViewport();
+  await button.click();
+  await expect(page.getByText(/בתפריט הדפדפן בחרו/)).toBeVisible();
+});
+
+test('הצעת התקנה שמגיעה לפני טעינת הממשק נשמרת ומוצגת פעם אחת', async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener('readystatechange', () => {
+      if (document.readyState !== 'interactive') return;
+      const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+        prompt: async () => { document.title = 'install-prompt'; }
+      });
+      dispatchEvent(event);
+    });
+  });
+  await page.reload();
+  const button = page.getByRole('button', { name: 'התקנת האפליקציה' });
+  await button.click();
+  await expect(page).toHaveTitle('install-prompt');
+  await button.click();
+  await expect(page.getByText(/בתפריט הדפדפן בחרו/)).toBeVisible();
 });
 
 test('הגדרות: התקנת האפליקציה', async ({ page }) => {
