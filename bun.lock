@@ -21,7 +21,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@hono/node-server": "^2.1.11",
-        "dlna.js": "0.4.2",
+        "dlna.js": "0.4.3",
         "hono": "^4.7.11",
         "lg-webos-remote": "0.3.0",
         "undici": "^7.30.5",
@@ -767,7 +767,7 @@
 
     "dlna-legacy": ["dlna-legacy@workspace:packages/dlna-legacy"],
 
-    "dlna.js": ["dlna.js@0.4.2", "", { "bin": { "dlna": "examples/demo/server.mjs" } }, "sha512-qySgwzghqFpK1mq6lVbGPlV81zFKpjJ34MLzFdix5dPlwfJDNRixTk6exmcizpggHe4thBq2qeUO6WqPNJn2WQ=="],
+    "dlna.js": ["dlna.js@0.4.3", "", { "bin": { "dlna": "examples/demo/server.mjs" } }, "sha512-DubsXAWeB8ei3Iswfvy5YDRCcqUg/o+LPDajGxDnceDUXsxPjuWS6bqjrzg5Rluo/Pwf5G1Q9V6Py+pQSRJ0Aw=="],
 
     "dom-accessibility-api": ["dom-accessibility-api@0.5.16", "", {}, "sha512-X7BJ2yElsnOJ30pZF4uIIDfBEVgF4XEBxL9Bxhy6dnrm5hkzqmsWHGTiHqRiITNhMyFLyAiWndIJP7Z1NTteDg=="],
 
