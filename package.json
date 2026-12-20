@@ -16,6 +16,7 @@
   "devDependencies": {
     "@types/bun": "^1.2.14",
     "@types/node-ssdp": "^4.0.4",
+    "fast-check": "4.8.0",
     "pm2-config": "^0.0.8",
     "ts-node": "^10.9.2",
     "typescript": "^5.8.3"

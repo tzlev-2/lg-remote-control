@@ -29,6 +29,7 @@ class Session {
   }
   error?: string;
   #stop?: AbortController;
+  #loading?: Promise<void>;
   #listeners = new Set<() => void>();
 
   constructor(readonly tv: Tv, private watcher: Watcher, private power: Power | null, private findDevice: FindDevice) {}
@@ -53,6 +54,18 @@ class Session {
 
   cancel() {
     this.#stop?.abort();
+    // Player owns the retry timer. Closing a pending load aborts it without
+    // sending Stop to a renderer that may already have a new owner.
+    if (this.#loading) {
+      this.player?.close();
+      this.player = undefined;
+    }
+  }
+
+  close() {
+    this.cancel();
+    this.#stop = undefined;
+    this.player?.close();
   }
 
   /** מנגן, ומדליק את המסך קודם אם צריך. */
@@ -78,14 +91,24 @@ class Session {
               return !!(device = await this.#find(signal));
             case 'play':
               try {
+                // Let an already dispatched command settle on this TV only.
+                if (this.#loading) await this.#loading.catch(() => {});
+                if (signal.aborted) return false;
                 const player = this.#playerFor(device!);
                 const prepared = await prepareTracks(player, items);
                 if (signal.aborted) return false;
-                await player.play(prepared, first);
-                // בוטל בזמן שהניגון התחיל.
-                if (signal.aborted) await player.stop();
+                this.#loading = player.play(prepared, first).finally(async () => {
+                  // Only an explicit cancellation without a successor stops the TV.
+                  if (signal.aborted && this.#stop === stop) await player.device.stop();
+                });
+                try {
+                  await this.#loading;
+                } finally {
+                  this.#loading = undefined;
+                }
                 return true;
               } catch (error) {
+                if (signal.aborted) return false;
                 this.error = error instanceof Error ? error.message : String(error);
                 return false;
               }
@@ -142,8 +165,7 @@ export function createPlayers(findTv: (id: string) => Tv | undefined, watcher: W
     const old = sessions.get(id);
     if (!tv) return old;
     if (old && old.tv.ip === tv.ip && old.tv.udn === tv.udn) return old;
-    old?.cancel();
-    old?.player?.close();
+    old?.close();
     const created = new Session(tv, watcher, power, findDevice);
     sessions.set(id, created);
     return created;

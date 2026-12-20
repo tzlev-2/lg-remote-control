@@ -1,4 +1,7 @@
 import { expect, test } from 'bun:test';
+import fc from 'fast-check';
+import { listTvs } from '../src/tvs/server/list.ts';
+import type { TvStore } from '../src/tvs/ports.ts';
 import { DIAL_TARGET, findWakeup, matchDialDatagram, parseWakeup } from '../src/tvs/core/dial.ts';
 import { tvId, tvListView, tvTargets } from '../src/tvs/core/targets.ts';
 import { addTv, isPrivateIp, moveTv, parseTvs, publicTv, readName, removeTv, renameTv, saveTvKey } from '../src/tvs/core/tvs.ts';
@@ -79,4 +82,25 @@ test('DIAL still accepts WAKEUP from an older reply without other SSDP headers',
   expect(matchDialDatagram('10.0.0.5', text + `ST: ${DIAL_TARGET}\r\nUSN: uuid:tv\r\n\r\n`)).toEqual({ kind: 'standard' });
   expect(matchDialDatagram('10.0.0.50', text)).toBeUndefined();
   expect(matchDialDatagram('10.0.0.5', 'WAKEUP: MAC=aa-bb-cc-dd-ee-05\r\n')).toBeUndefined();
+});
+
+test('only public TV fields survive projection and the HTTP response, independent of pairing', async () => {
+  const absent = fc.option(fc.string(), { nil: undefined });
+  const visible = fc.record({
+    name: fc.string({ minLength: 1 }), ip: fc.ipV4(), label: absent, 'mac-address': absent, wol_broadcast: absent
+  });
+  await fc.assert(fc.asyncProperty(visible, fc.string(), async (fields, key) => {
+    const record = { ...fields, udn: 'private-id', 'client-key': key, 'secert-key': 'legacy' };
+    const write = async () => { throw new Error('GET attempted to modify a TV'); };
+    const store: TvStore = { all: () => [record], saveKey: write, add: write, rename: write, move: write, remove: write };
+    const api = listTvs(store, () => [], true, true);
+    for (const value of [key, key + 'x']) {
+      record['client-key'] = value;
+      expect(publicTv(record)).toStrictEqual(fields);
+      const response = await api.request('/api/tvs');
+      expect(response.status).toBe(200);
+      const expected = JSON.parse(JSON.stringify({ id: fields.name, ...fields }));
+      expect(await response.json()).toStrictEqual({ tvs: [expected], found: [], music: true, remote: true });
+    }
+  }), { numRuns: 40 });
 });

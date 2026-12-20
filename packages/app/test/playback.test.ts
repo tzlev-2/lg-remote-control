@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import fc from 'fast-check';
 import type { MediaItem } from 'dlna.js/core';
 import { isRunning, type PlayStage } from '../src/contract/index.ts';
 import { decideLoad, parseAction } from '../src/playback/core/actions.ts';
@@ -57,4 +58,33 @@ test('player view projects queue metadata and supplies idle defaults', () => {
     stage: 'failed', failure: 'refused', error: 'offline', phase: 'paused', current: 4, position: 12, duration: 30,
     entries: [{ key: 4, title: 'Track', artist: 'Artist', art: 'art.jpg', duration: 30 }]
   });
+});
+
+test('playback follows the allowed stages and ignores late replies after any terminal outcome', () => {
+  const success = { checking: 'finding', waking: 'finding', finding: 'starting', starting: 'done' } as const;
+  const failure = { checking: 'cannotWake', waking: 'noWake', finding: 'noPlayer', starting: 'refused' } as const;
+  fc.assert(fc.property(fc.boolean(), fc.array(fc.constantFrom('yes', 'no', 'cancel', 'start'), {
+    minLength: 1, maxLength: 32
+  }), (canWake, events) => {
+    let state = initialPlay;
+    for (const type of ['start' as const, ...events]) {
+      const previous = state;
+      const before = previous.stage;
+      const result = stepPlay(previous, { type }, canWake);
+      state = result.state;
+      if (type === 'start') {
+        expect(state).toEqual({ stage: 'checking', woke: false });
+      } else if (before === 'idle' || before === 'done' || before === 'failed' || before === 'cancelled') {
+        expect(result).toEqual({ state: previous });
+      } else if (type === 'cancel') {
+        expect(result).toEqual({ state: { stage: 'cancelled', woke: previous.woke } });
+      } else if (type === 'yes') {
+        expect(state).toEqual({ stage: success[before], woke: previous.woke });
+      } else if (canWake && !previous.woke && (before === 'checking' || before === 'finding')) {
+        expect(state).toEqual({ stage: 'waking', woke: true });
+      } else {
+        expect(state).toEqual({ stage: 'failed', failure: failure[before], woke: previous.woke });
+      }
+    }
+  }));
 });

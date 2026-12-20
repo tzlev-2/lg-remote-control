@@ -357,3 +357,19 @@ test('filtered playback, live edits and append after stopping a twelve-song queu
   expect(await keys()).toEqual([]);
   expect(net.tv.state).toBe('STOPPED');
 });
+
+test('a second play request keeps playing after the first renderer retry expires', async () => {
+  const { edit, snapshot, net } = await queueFixture(true);
+  net.tv.refuseOnce = 1;
+  expect((await edit('play', { items: ['i0'] })).status).toBe(200);
+  await net.clock.advance(599);
+  expect((await snapshot()).stage).toBe('starting');
+  expect((await edit('play', { items: ['i1'] })).status).toBe(200);
+  await net.clock.advance(3000);
+  expect(await snapshot()).toMatchObject({ stage: 'done', phase: 'playing', entries: [{ item: 'i1' }] });
+  expect(net.tv.state).toBe('PLAYING');
+  expect(net.tv.url).toEndWith('/a1.mp3');
+  expect(net.tv.log).not.toContain('stop');
+  expect((await edit('stop')).status).toBe(200);
+  expect(net.tv.state).toBe('STOPPED');
+});
